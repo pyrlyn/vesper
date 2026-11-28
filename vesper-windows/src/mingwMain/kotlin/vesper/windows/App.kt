@@ -606,6 +606,8 @@ class App(
 
     /** Cuts the client area under the strip into every tab's viewports, a divider of one DIP between panes. */
     private fun layout() {
+        // WM_SIZE arrives inside CreateWindowExW, before the window is assigned and the first tab made.
+        if (tabs.isEmpty()) return
         val (width, height) = window.clientSize
         val top = stripHeight
         val divider = maxOf(1, scale.roundToInt())
