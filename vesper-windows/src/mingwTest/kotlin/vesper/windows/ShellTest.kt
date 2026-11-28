@@ -234,8 +234,70 @@ class ShellTest {
         withShell(onNewWindow = { asked++ }) { app ->
             app.perform(Action.NewWindow)
             assertEquals(1, asked)
+            assertEquals(1, app.tabCount, "a new window took a tab of this one")
+        }
+    }
+
+    @Test
+    fun aTabRunsItsOwnShellUnderAStripThatSelectsTabs() {
+        withShell { app ->
+            val first = assertNotNull(app.focusedPane)
+            assertEquals(0, app.stripHeight, "a strip over one tab")
             app.perform(Action.NewTab)
-            assertEquals(1, app.paneList.size, "a tab waits for the tab strip")
+            assertEquals(2, app.tabCount)
+            assertEquals(1, app.selectedTab)
+            val second = assertNotNull(app.focusedPane)
+            assertNotEquals(first, second)
+            assertEquals(listOf(second), app.paneList, "the first tab's pane shows in the second")
+            val top = app.stripHeight
+            assertTrue(top > 0, "no strip over two tabs")
+            assertEquals(listOf(top, top), listOf(first.viewport.y, second.viewport.y))
+            assertEquals(app.window.clientSize.second - top, second.viewport.height)
+
+            app.waitFor("no prompt in the new tab") { it.contains(">") }
+            app.command("echo second")
+            app.waitFor("no echo") { screen -> screen.lines().any { it.trimEnd() == "second" } }
+            assertTrue(first.screenText().lines().none { it.trimEnd() == "second" }, "the hidden tab took the keys")
+            app.paint()
+
+            // The first label starts at the strip's left edge, past its padding.
+            val point = (top / 2).toLong() or ((top / 2).toLong() shl 16)
+            SendMessageW(app.window.hwnd, WM_LBUTTONDOWN.convert(), MK_LBUTTON.convert(), point)
+            SendMessageW(app.window.hwnd, WM_LBUTTONUP.convert(), 0u, point)
+            assertEquals(0, app.selectedTab)
+            assertSame(first, app.focusedPane)
+            app.command("echo first")
+            app.waitFor("the first tab's shell stopped") { screen -> screen.lines().any { it.trimEnd() == "first" } }
+        }
+    }
+
+    @Test
+    fun theLastPaneOfATabClosesTheTabAndTheLastTabTheWindow() {
+        var closed: App? = null
+        withShell(onClosed = { closed = it }) { app ->
+            val first = assertNotNull(app.focusedPane)
+            app.perform(Action.NewTab)
+            app.perform(Action.SplitRight)
+            assertEquals(2, app.paneList.size)
+            app.perform(Action.ClosePane)
+            assertEquals(2, app.tabCount, "a pane closed its tab while another was left")
+            app.perform(Action.ClosePane)
+            assertEquals(1, app.tabCount)
+            assertNull(closed, "a tab closed the window")
+            assertSame(first, app.focusedPane)
+            assertEquals(0, app.stripHeight)
+            assertEquals(listOf(0, app.window.clientSize.second), listOf(first.viewport.y, first.viewport.height))
+
+            // A shell that exits closes its tab too.
+            app.perform(Action.NewTab)
+            app.waitFor("no prompt in the new tab") { it.contains(">") }
+            val exiting = assertNotNull(app.focusedPane)
+            app.command("exit")
+            app.pumpUntil("the tab outlived its shell") { app.tabCount == 1 }
+            assertSame(first, app.focusedPane)
+            assertNull(exiting.session)
+            app.perform(Action.ClosePane)
+            assertSame(app, closed)
         }
     }
 }

@@ -47,19 +47,25 @@ import vesper.config.defaultConfigPath
 import vesper.host.CellSize
 import vesper.host.Cells
 import vesper.host.KeyBindings
+import vesper.host.PADDING
 import vesper.host.Palette
 import vesper.host.PaneSet
 import vesper.host.PaneTree
 import vesper.host.SplitAxis
+import vesper.host.TabStrip
+import vesper.host.cellAt
+import vesper.host.gridSize
 import vesper.host.paneAt
 import vesper.host.promptDirection
 import vesper.host.scrollDelta
+import vesper.host.viewSize
 import vesper.host.zoomedSize
 import vesper.input.KeyEvent
 import vesper.pty.PtyException
 import vesper.session.Session
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Posted from a PTY's thread when a pane's session has output or events to look at. */
@@ -81,10 +87,11 @@ private val BUTTON_DOWN = setOf(WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN, 
 private val BUTTON_UP = setOf(WM_LBUTTONUP, WM_RBUTTONUP, WM_MBUTTONUP, WM_XBUTTONUP)
 
 /**
- * One terminal window: its panes' shells in sessions, drawn with Direct3D into viewports of the
- * window's one swap chain. The keyboard goes to the focused pane and the mouse to the pane under it;
- * a click focuses that pane. A pane whose program exits closes alone, and the last one closes the
- * window. The config file at [configPath] (none when null) is watched, and its settings apply as
+ * One terminal window: tabs of panes, each pane's shell in a session, the selected tab's panes
+ * drawn with Direct3D into viewports of the window's one swap chain under a strip of tab labels
+ * that shows once there are two tabs. The keyboard goes to the focused pane and the mouse to the
+ * pane under it; a click focuses that pane, and a click on a label selects its tab. A pane whose
+ * program exits closes alone, the last one of a tab closes the tab, and the last tab the window. The config file at [configPath] (none when null) is watched, and its settings apply as
  * soon as it changes. [onNewWindow] opens another window; without it, asking for one beeps.
  */
 @OptIn(ExperimentalAtomicApi::class)
@@ -139,7 +146,13 @@ class App(
 
     // Declared before the window: WM_SIZE arrives inside CreateWindowExW, before there is a chain or a pane.
     private var chain: SwapChain? = null
-    private var panes: PaneSet<TerminalPane>? = null
+    private val tabs = ArrayList<PaneSet<TerminalPane>>()
+    private var selected: PaneSet<TerminalPane>? = null
+    private val strip = TabStrip()
+    private val stripQuads = renderer.paneQuads()
+
+    // The selected tab's panes, which every pane action works on.
+    private val panes: PaneSet<TerminalPane>? get() = selected
 
     // The pane a button went down in, which takes the mouse until every button is up.
     private var pressed: TerminalPane? = null
@@ -156,7 +169,7 @@ class App(
         val (width, height) = window.clientSize
         chain = SwapChain.create(gpu, window.hwnd, width, height)
         input = WindowInput(window.hwnd, this)
-        panes = PaneSet { id -> TerminalPane(id, this, renderer.paneQuads()) }
+        selected = newTab().also { tabs += it }
         layout()
         if (live != null) {
             val menu = GetSystemMenu(window.hwnd, 0)
@@ -175,6 +188,19 @@ class App(
 
     /** The panes in reading order. */
     internal val paneList: List<TerminalPane> get() = panes?.let { set -> set.tree.panes.mapNotNull { set[it] } }.orEmpty()
+
+    /** Every tab's panes, the hidden ones' too: their programs keep running. */
+    private val allPanes: List<TerminalPane> get() = tabs.flatMap { set -> set.tree.panes.mapNotNull { set[it] } }
+
+    /** How many tabs the window has; for tests. */
+    internal val tabCount: Int get() = tabs.size
+
+    /** The selected tab's place in the strip; for tests. */
+    internal val selectedTab: Int get() = tabs.indexOf(selected)
+
+    /** The strip's height in physical pixels: none while there is one tab. */
+    internal val stripHeight: Int
+        get() = if (tabs.size < 2) 0 else ceil(viewSize(Cells(1, 1), text.cell).second * scale).toInt()
 
     /** The pane that takes the keys; null once the window is closed. */
     internal val focusedPane: TerminalPane? get() = panes?.let { it[it.tree.focused] }
@@ -219,16 +245,17 @@ class App(
 
     override fun paint() {
         val chain = chain ?: return
-        val drawn = paneList.filter { it.session != null }
-        if (drawn.isEmpty()) {
+        val draws =
+            paneList.filter { it.session != null }.map {
+                val v = it.viewport
+                PaneDraw(it.quads, it.frame, it.sources, v.x, v.y, v.width, v.height, it.focused)
+            }
+        val top = stripHeight
+        val strips = if (top == 0) emptyList() else listOf(PaneDraw(stripQuads, strip.frame, strip.sources, 0, 0, chain.width, top, false))
+        if (draws.isEmpty()) {
             chain.clear(palette.background)
         } else {
-            val draws =
-                drawn.map {
-                    val v = it.viewport
-                    PaneDraw(it.quads, it.frame, it.sources, v.x, v.y, v.width, v.height, it.focused)
-                }
-            renderer.render(chain.view, chain.width, chain.height, scale, draws)
+            renderer.render(chain.view, chain.width, chain.height, scale, strips + draws)
         }
         chain.present()
     }
@@ -242,7 +269,7 @@ class App(
         when (message) {
             WM_WAKE -> {
                 // A pane may close on the way, so the list is the one from before.
-                paneList.forEach { it.refresh() }
+                allPanes.forEach { it.refresh() }
                 return true
             }
 
@@ -262,13 +289,13 @@ class App(
             }
 
             WM_SIZING -> {
-                if (liveResize.sizing()) paneList.forEach { it.session?.pauseOutput() }
+                if (liveResize.sizing()) allPanes.forEach { it.session?.pauseOutput() }
             }
 
             WM_EXITSIZEMOVE -> {
                 if (liveResize.exit()) {
                     fit()
-                    paneList.forEach { it.session?.resumeOutput() }
+                    allPanes.forEach { it.session?.resumeOutput() }
                 }
             }
 
@@ -285,6 +312,10 @@ class App(
         wParam: ULong,
         lParam: Long,
     ): Boolean? {
+        if (message in BUTTON_DOWN && hiWord(lParam).toShort() < stripHeight) {
+            if (message == WM_LBUTTONDOWN) tabAt(loWord(lParam).toShort().toInt())?.let { select(tabs[it]) }
+            return true
+        }
         val pane =
             when (message) {
                 in BUTTON_DOWN -> paneAt(lParam)?.also { pane -> if (pane.id != panes?.tree?.focused) focus(pane.id) }
@@ -320,9 +351,15 @@ class App(
         return paneList.map { it.viewport }.paneAt(x.toDouble(), y.toDouble())?.let { set[it] }
     }
 
+    /** The tab whose label is under client x [x]. */
+    private fun tabAt(x: Int): Int? {
+        val grid = gridSize((chain?.width ?: 0) / scale, stripHeight / scale, text.cell)
+        return strip.tabAt(cellAt(x / scale, PADDING, text.cell, grid).cols)
+    }
+
     override fun closed() {
         // The children end now; the GPU's objects go when the owner closes this.
-        panes?.close()
+        tabs.forEach { it.close() }
         pressed = null
         onClosed(this)
         if (quitOnClose) PostQuitMessage(0)
@@ -386,8 +423,10 @@ class App(
 
             Action.NewWindow -> onNewWindow?.invoke() ?: MessageBeep(MB_OK.convert())
 
-            // Tabs wait for T21's tab strip.
-            else -> MessageBeep(MB_OK.convert())
+            Action.NewTab -> openTab()
+
+            // The zoom, scroll and prompt actions returned above, and None binds nothing.
+            else -> return
         }
     }
 
@@ -413,18 +452,71 @@ class App(
         fit()
     }
 
-    /** Closes [pane]; the last one closes the window. */
+    /** Closes [pane], which may be in a hidden tab; the last one of a tab closes the tab. */
     internal fun closePane(pane: TerminalPane) {
-        val set = panes ?: return
+        val set = tabs.firstOrNull { it[pane.id] === pane } ?: return
+        if (pressed === pane) pressed = null
         if (set.tree.panes.size == 1) {
-            window.close()
+            closeTab(set)
             return
         }
-        val wasFocused = pane.id == set.tree.focused
-        if (pressed === pane) pressed = null
+        val wasFocused = set === selected && pane.id == set.tree.focused
         set.close(pane.id)
         layout()
         if (wasFocused) focused()
+        fit()
+    }
+
+    private fun newTab() = PaneSet { id -> TerminalPane(id, this, renderer.paneQuads()) }
+
+    /** Opens a tab after the others and starts its program; a beep, and no tab, when it cannot start. */
+    internal fun openTab() {
+        val before = selected
+        val set = newTab()
+        tabs += set
+        // The program starts at its pane's grid, which the strip that may appear now takes rows from.
+        layout()
+        try {
+            set.focused.start(program, args, applied.scrollback)
+        } catch (_: PtyException) {
+            tabs.remove(set)
+            set.close()
+            layout()
+            fit()
+            MessageBeep(MB_OK.convert())
+            return
+        }
+        before?.let { if (windowFocused) it.focused.focus(false) }
+        selected = set
+        focused()
+        fit()
+    }
+
+    /** Shows [set]'s panes and gives its focused pane the keys. */
+    private fun select(set: PaneSet<TerminalPane>) {
+        if (set === selected) return
+        if (windowFocused) focusedPane?.focus(false)
+        pressed = null
+        selected = set
+        focused()
+    }
+
+    /** Closes [set] and every pane of it; the last tab closes the window. */
+    private fun closeTab(set: PaneSet<TerminalPane>) {
+        if (tabs.size == 1) {
+            window.close()
+            return
+        }
+        val index = tabs.indexOf(set)
+        tabs.removeAt(index)
+        set.close()
+        if (set === selected) {
+            pressed = null
+            selected = tabs[minOf(index, tabs.lastIndex)]
+            focused()
+        }
+        // The strip goes with the second to last tab, and the panes take its rows back.
+        layout()
         fit()
     }
 
@@ -442,15 +534,26 @@ class App(
         focused()
     }
 
-    // The tree's focused pane has just changed: it takes the keys if the window has them, and names the window.
+    // The focused pane has just changed: it takes the keys if the window has them, and names the window and its tab.
     private fun focused() {
         if (windowFocused) focusedPane?.focus(true)
         updateTitle()
+        updateStrip()
         invalidate()
     }
 
     override fun titleChanged(pane: TerminalPane) {
         if (pane === focusedPane) updateTitle()
+        updateStrip()
+    }
+
+    /** Labels every tab with its focused pane's title. */
+    private fun updateStrip() {
+        val top = stripHeight
+        if (top == 0) return
+        val cols = gridSize((chain?.width ?: 0) / scale, top / scale, text.cell).cols
+        strip.show(tabs.map { it.focused.title ?: TITLE }, tabs.indexOf(selected), cols)
+        invalidate()
     }
 
     private fun updateTitle() {
@@ -495,21 +598,26 @@ class App(
         palette = colors
         renderer.restyle(next, colors)
         if (old !== next) old.close()
+        // The strip is a row of the new cell, so the panes below it may move.
+        layout()
         fit()
         invalidate()
     }
 
-    /** Cuts the client area into the panes' viewports, a divider of one DIP between them. */
+    /** Cuts the client area under the strip into every tab's viewports, a divider of one DIP between panes. */
     private fun layout() {
-        val set = panes ?: return
         val (width, height) = window.clientSize
+        val top = stripHeight
         val divider = maxOf(1, scale.roundToInt())
-        for (v in set.tree.layout(width, height, divider)) set[v.pane]?.viewport = v
+        for (set in tabs) {
+            for (v in set.tree.layout(width, maxOf(0, height - top), divider)) set[v.pane]?.viewport = v.copy(y = v.y + top)
+        }
+        updateStrip()
     }
 
-    /** Tells each pane's session its grid and cell pixels when either changed. */
+    /** Tells each pane's session, the hidden tabs' too, its grid and cell pixels when either changed. */
     private fun fit() {
-        paneList.forEach { it.fit() }
+        allPanes.forEach { it.fit() }
     }
 
     override fun invalidate() {
@@ -521,8 +629,10 @@ class App(
         live?.close()
         settingsDialog?.close()
         settingsDialog = null
-        panes?.close()
-        panes = null
+        tabs.forEach { it.close() }
+        tabs.clear()
+        selected = null
+        stripQuads.close()
         chain?.close()
         chain = null
         window.close()
