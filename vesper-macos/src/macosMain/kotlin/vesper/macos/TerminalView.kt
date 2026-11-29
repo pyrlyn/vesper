@@ -111,6 +111,8 @@ import vesper.term.Frame
 import vesper.term.SelectionKind
 import vesper.term.TextRange
 import vesper.term.ViewportText
+import vesper.term.rangeAt
+import vesper.term.selectedSpan
 import kotlin.math.abs
 import kotlin.math.hypot
 

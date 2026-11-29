@@ -38,13 +38,14 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            implementation(projects.vesperHost)
             implementation(projects.vesperInput)
+            implementation(projects.vesperTerm)
+            implementation(projects.vesperUnicode)
         }
         mingwMain.dependencies {
             implementation(projects.vesperConfig)
-            implementation(projects.vesperHost)
             implementation(projects.vesperSession)
-            implementation(projects.vesperUnicode)
         }
         mingwTest.dependencies { implementation(libs.okio) }
         all { languageSettings.optIn("kotlinx.cinterop.ExperimentalForeignApi") }

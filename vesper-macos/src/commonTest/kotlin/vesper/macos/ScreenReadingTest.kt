@@ -5,6 +5,9 @@ import vesper.term.SelectionKind
 import vesper.term.Terminal
 import vesper.term.TextRange
 import vesper.term.ViewportText
+import vesper.term.cursorRange
+import vesper.term.rangeAt
+import vesper.term.selectedSpan
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
