@@ -3,6 +3,7 @@ package vesper.macos
 import vesper.term.FrameCursor
 import vesper.term.TextRange
 import vesper.term.ViewportText
+import vesper.term.cursorRange
 
 // What a screen reader asks of the terminal view, answered from the viewport's text. Kept apart from
 // the view so tests check the range arithmetic without AppKit. Ported from the removed Swift host's
@@ -15,16 +16,6 @@ internal data class CellBox(
     val cols: Int,
     val rows: Int = 1,
 )
-
-/** The empty range at the cursor; at the start while the program hides it. */
-internal fun ViewportText.cursorRange(cursor: FrameCursor?): TextRange {
-    val at = cursor?.let { indexAt(it.row, it.col) } ?: 0
-    return TextRange(at, at)
-}
-
-/** The selection as one range, from its first character to its last; the cursor's empty range without one. */
-internal fun ViewportText.selectedSpan(cursor: FrameCursor?): TextRange =
-    if (selected.isEmpty()) cursorRange(cursor) else TextRange(selected.first().start, selected.last().end)
 
 /** The ranges a reader lists as selected: one per row, or the cursor's empty range. */
 internal fun ViewportText.selectedRanges(cursor: FrameCursor?): List<TextRange> = selected.ifEmpty { listOf(cursorRange(cursor)) }
@@ -49,13 +40,4 @@ internal fun ViewportText.boxOf(
     if (first != last) return CellBox(first, 0, cols, last - first + 1)
     val cells = cellsOf(first, range)
     return CellBox(cells.row, cells.col, cells.cols)
-}
-
-/** The character a reader points at in cell [row], [col]: the whole cluster, or the empty range at a line's end. */
-internal fun ViewportText.rangeAt(
-    row: Int,
-    col: Int,
-): TextRange {
-    val index = indexAt(row, col)
-    return characterAt(index) ?: TextRange(index, index)
 }

@@ -2,7 +2,7 @@
 status: in progress
 priority: P2
 complexity: 5
-readiness: 15%
+readiness: 30%
 agent: Claude Code / claude-opus-5-5
 ---
 
@@ -32,7 +32,7 @@ and back, so it is the text every slice reads.
    - the unit boundaries (characters as the terminal clustered them, words, lines, the whole text);
    - expand, move, move an endpoint, find;
    - the text change between two reads, and a tracker that reads only while a client listens.
-2. **Snapshot and attributes.** Common code:
+2. **Snapshot and attributes** (done). Common code:
    - one pane's text, caret and selection at one moment, with its cells' styles;
    - the text attributes from the styles (colours as shown, font, weight, italic, hidden, line
      styles), get and find;

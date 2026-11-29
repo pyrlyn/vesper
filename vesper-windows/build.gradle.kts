@@ -38,13 +38,13 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            implementation(projects.vesperHost)
             implementation(projects.vesperInput)
             implementation(projects.vesperTerm)
             implementation(projects.vesperUnicode)
         }
         mingwMain.dependencies {
             implementation(projects.vesperConfig)
-            implementation(projects.vesperHost)
             implementation(projects.vesperSession)
         }
         mingwTest.dependencies { implementation(libs.okio) }

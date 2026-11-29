@@ -133,6 +133,27 @@ public class ViewportText internal constructor(
     }
 }
 
+// What every screen reader asks of the viewport (NSAccessibility and UI Automation alike), so both hosts answer it the same way.
+
+/** The empty range at the cursor; at the start while the program hides it. */
+public fun ViewportText.cursorRange(cursor: FrameCursor?): TextRange {
+    val at = cursor?.let { indexAt(it.row, it.col) } ?: 0
+    return TextRange(at, at)
+}
+
+/** The selection as one range, from its first character to its last; the cursor's empty range without one. */
+public fun ViewportText.selectedSpan(cursor: FrameCursor?): TextRange =
+    if (selected.isEmpty()) cursorRange(cursor) else TextRange(selected.first().start, selected.last().end)
+
+/** The character a reader points at in cell [row], [col]: the whole cluster, or the empty range at a line's end. */
+public fun ViewportText.rangeAt(
+    row: Int,
+    col: Int,
+): TextRange {
+    val index = indexAt(row, col)
+    return characterAt(index) ?: TextRange(index, index)
+}
+
 /** The last position in the sorted [values] at or before [value], or -1. */
 private fun lastAtOrBefore(
     values: IntArray,
