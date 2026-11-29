@@ -4,6 +4,11 @@ import platform.CoreText.CTFontCopyPostScriptName
 import platform.CoreText.CTFontCreateWithFontDescriptor
 import platform.CoreText.CTFontRef
 import platform.Foundation.CFBridgingRelease
+import vesper.host.Bitmap
+import vesper.host.face
+import vesper.host.isSpriteKey
+import vesper.host.keyFont
+import vesper.host.keyGlyph
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

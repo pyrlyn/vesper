@@ -21,16 +21,21 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            implementation(projects.vesperHost)
             implementation(projects.vesperInput)
             implementation(projects.vesperGrid)
             implementation(projects.vesperTerm)
         }
         macosMain.dependencies {
             implementation(projects.vesperSession)
+            // The live config; its pure types already come through vesper-host.
+            implementation(projects.vesperConfig)
             implementation(projects.vesperUnicode)
             // The T3 input the renderer bench feeds.
             implementation(projects.vesperHarness)
         }
+        // The settings test reads back the file the window wrote.
+        macosTest.dependencies { implementation(libs.okio) }
         all { languageSettings.optIn("kotlinx.cinterop.ExperimentalForeignApi") }
     }
 }

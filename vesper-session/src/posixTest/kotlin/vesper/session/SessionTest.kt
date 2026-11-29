@@ -7,6 +7,8 @@ import vesper.input.KeyEvent
 import vesper.pty.SpawnOptions
 import vesper.term.Event
 import vesper.term.Frame
+import vesper.term.SelectionKind
+import vesper.term.TextRange
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -72,6 +74,79 @@ class SessionTest {
             session.key(KeyEvent(Key.Enter))
             // The line discipline echoes the line, then cat writes it back.
             session.await(Frame()) { text -> text.lines().count { it == "abc" } == 2 }
+        }
+    }
+
+    @Test
+    fun aSelectionInViewportCellsReadsBackInTheViewportText() {
+        Session.spawn(SpawnOptions.command("cat")) {}.use { session ->
+            session.text("hello world")
+            session.await(Frame()) { it.startsWith("hello world") }
+            session.select(SelectionKind.Word, 0, 7)
+            val text = session.viewportText()
+            assertEquals(listOf(TextRange(6, 11)), text.selected)
+            session.selectClear()
+            assertEquals(emptyList(), session.viewportText().selected)
+            // A screen reader's range: "llo w" as cells, then a range with no character.
+            session.selectCells(text.cellsFor(TextRange(2, 7)))
+            assertEquals(listOf(TextRange(2, 7)), session.viewportText().selected)
+            session.selectCells(null)
+            assertEquals(emptyList(), session.viewportText().selected)
+        }
+    }
+
+    @Test
+    fun aFailedSessionStopsAloneAndItsSiblingKeepsWorking() {
+        Session.spawn(SpawnOptions.command("cat")) {}.use { sick ->
+            Session.spawn(SpawnOptions.command("cat")) {}.use { well ->
+                val failure = IllegalStateException("broken grid")
+                sick.fail(failure)
+                assertEquals(failure, sick.failure)
+                sick.text("lost")
+                assertEquals(false, sick.update(Frame()), "a failed session changes nothing")
+                assertEquals(false, sick.scrollToPrompt(forward = false))
+
+                well.text("still here")
+                well.await(Frame()) { it.startsWith("still here") }
+                assertEquals(null, well.failure)
+            }
+        }
+    }
+
+    @Test
+    fun theViewWalksTheShellsPromptMarks() {
+        val script = "printf '\\033]133;A\\007one\\n'; seq 40; printf '\\033]133;A\\007two\\n'; seq 30; echo done; sleep 30"
+        Session.spawn(shell(script)) {}.use { session ->
+            val frame = Frame()
+            session.await(frame) { it.lines().any { line -> line == "done" } }
+            assertEquals(true, session.scrollToPrompt(forward = false))
+            assertEquals("two", session.await(frame) { it.startsWith("two") }.lines().first())
+            assertEquals(true, session.scrollToPrompt(forward = false))
+            session.await(frame) { it.startsWith("one") }
+            assertEquals(false, session.scrollToPrompt(forward = false), "no prompt above the first")
+            assertEquals(true, session.scrollToPrompt(forward = true))
+            session.await(frame) { it.startsWith("two") }
+        }
+    }
+
+    @Test
+    fun theSelectionCopiesAndASearchStepsAndCounts() {
+        Session.spawn(SpawnOptions.command("cat")) {}.use { session ->
+            assertEquals(false, session.hasSelection)
+            assertEquals("", session.selectionText())
+            session.text("one Two two")
+            session.await(Frame()) { it.startsWith("one Two two") }
+            session.select(SelectionKind.Word, 0, 5)
+            assertEquals(true, session.hasSelection)
+            assertEquals("Two", session.selectionText())
+            session.search("two", caseSensitive = false)
+            assertEquals(2, session.searchCount())
+            assertEquals(true, session.searchStep(forward = true))
+            session.search("two", caseSensitive = true)
+            assertEquals(1, session.searchCount())
+            session.search("", caseSensitive = true)
+            assertEquals(0, session.searchCount(), "an empty pattern ends the search")
+            assertEquals(false, session.searchStep(forward = false))
         }
     }
 

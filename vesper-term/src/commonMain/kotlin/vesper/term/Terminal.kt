@@ -17,6 +17,7 @@ import vesper.input.encodeKey
 import vesper.input.encodeMouse
 import vesper.input.encodePaste
 import vesper.parser.Parser
+import vesper.unicode.ClusterPolicy
 import vesper.unicode.WidthOptions
 import kotlin.time.TimeSource
 
@@ -59,6 +60,7 @@ public class Terminal(
         parser.feed(bytes, from, to, state)
         if (sync.fed(state.modes.synchronizedOutput, to - from)) endSync()
         state.images.prune(state.grid.firstLine)
+        state.prompts.prune(state.mainGrid.firstLine)
         selected?.let { if (!state.grid.holds(it, state.altActive)) selected = null }
     }
 
@@ -127,6 +129,16 @@ public class Terminal(
     public fun scrollDisplay(delta: Int): Unit = state.grid.scrollDisplay(delta)
 
     /**
+     * Moves the viewport so that the shell prompt (OSC 133 `A`) before its top row, or after it when
+     * [forward], is the top row, as far as history allows. False, moving nothing, when there is no
+     * such prompt or the viewport cannot go further; the alternate screen has none.
+     */
+    public fun scrollToPrompt(forward: Boolean): Boolean = !state.altActive && state.prompts.step(state.grid, forward)
+
+    /** The primary screen's prompt lines, oldest first; for tests. */
+    internal fun promptLines(): List<Long> = state.prompts.toList()
+
+    /**
      * Brings [frame] up to date with the viewport: the only call that copies out of the terminal, so a
      * UI holds the terminal's lock just for it. While synchronized output holds the picture the frame
      * is left as it is with no damage and this returns false.
@@ -142,6 +154,11 @@ public class Terminal(
         frame.copyFrom(this)
         return true
     }
+
+    /** How printed text is measured, so the frame lays a preedit out as the child's text would be. */
+    internal val widthOptions: WidthOptions get() = state.width
+
+    internal val clusterPolicy: ClusterPolicy get() = state.policy
 
     /** The screen shown: the alternate one while [isAltScreen]. Valid until the next [feed]. */
     public val grid: Grid get() = state.grid
@@ -247,6 +264,13 @@ public class Terminal(
      * trimmed per line, cut at [MAX_SELECTION_BYTES] UTF-8 bytes.
      */
     public fun selectionText(): String = selected?.let(state.grid::selectedText).orEmpty()
+
+    /** The viewport's text for a screen reader, with the selection as ranges of it. */
+    public fun viewportText(): ViewportText {
+        val marks = ArrayList<Mark>()
+        selected?.let { state.grid.selectionMarks(it, marks) }
+        return state.grid.viewportText(marks)
+    }
 
     /**
      * Searches for [pattern], literally, replacing any earlier search. Returns false and clears the

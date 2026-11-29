@@ -53,12 +53,14 @@ Not in scope until they move from [`ideas.md`](ideas.md) to [`roadmap.md`](roadm
               └────────── direct Kotlin calls ───────┘
                                │
    vesper-session  a terminal and its PTY child under one lock; wakeups, replies, resize
+   vesper-config   the config file: parse and validate (ktoml), key bindings, edits, live reload
    vesper-term     session: screens, modes, cursor, selection, search, frame
    vesper-input    key, mouse, paste, focus encoders
    vesper-grid     cells, rows, ring, reflow, damage, links
    vesper-unicode  generated width and grapheme tables
    vesper-parser   bulk scanner + sequence machine → typed actions
    vesper-pty      PTY, reader thread, back-pressure
+   vesper-sync     system locks, condition variables and threads
    vesper-image    images and placements under a byte quota; iTerm2, sixel and kitty decoders
    vesper-png      header-first PNG decode under a caller-set allocation cap
 ```
@@ -138,10 +140,10 @@ Rules between core and host (research.md §7):
 
 - [x] **T14.** First light: a window running the user's shell.
 - [x] **T15.** Metal renderer, CoreText atlas, measurements.
-- [ ] **T16.** Input method and accessibility.
-- [ ] **T13.4.** Selection, copy and find UI.
+- [x] **T16.** Input method and accessibility.
+- [x] **T13.4.** Selection, copy and find UI.
 - [x] **T27.** Powerline and Nerd Font symbols.
-- [ ] **T28.** Powerline separators from cell geometry.
+- [x] **T28.** Powerline separators from cell geometry.
 
 ### Phase 7: Windows host
 
@@ -161,9 +163,9 @@ Rules between core and host (research.md §7):
 
 ### Phase 10: CI and hardening
 
-- [ ] **T25.** Fuzz smoke and Unicode table freshness in CI.
-- [ ] **T29.** Green required checks on `main`.
-- [ ] **T900.** Dependency advisory updates on the Gradle graph.
+- [x] **T25.** Fuzz smoke and Unicode table freshness in CI.
+- [x] **T29.** Green required checks on `main`.
+- [x] **T900.** Dependency advisory updates on the Gradle graph.
 
 ## 5. Testing strategy
 
@@ -171,7 +173,11 @@ Rules between core and host (research.md §7):
   (dirty-row repaint equals a full repaint; no tracking point lost on reflow; encoders do not
   throw).
 - **Unicode:** `GraphemeBreakTest.txt` in full; a freshness check against pinned data files.
-- **Fuzz:** short, bounded smoke of parser and image targets in CI (T25).
+- **Fuzz:** each fuzz target (parser, stub, iTerm2, sixel, kitty, image store) has a seeded
+  corpus in its tests through `vesper.harness.fuzzCases`. `./gradlew check` runs the fixed cases;
+  the CI `fuzz and Unicode (linuxX64)` job runs every corpus for 30 s from a fresh seed
+  (`VESPER_FUZZ_SECONDS`), and a failure prints the `VESPER_FUZZ_SEED` that reproduces it. No
+  coverage-guided fuzzer runs Kotlin/Native code (T25).
 - **Hosts:** Kotlin/Native tests of each host's pure parts (input mapping, text and range
   models, policies) on every runner; renderer tests on an offscreen target (Metal) or WARP
   (Direct3D) on their own OS. Input methods, screen readers and how a window looks need a human.
@@ -181,19 +187,45 @@ Rules between core and host (research.md §7):
 
 ## 6. CI
 
-`.github/workflows/ci.yml` runs the `jactionlint` job (also the `hk.pkl` pre-push hook) and one
-`<os> (<target>)` job per target that runs `./gradlew check`. `pipeline.yml` runs the shared
-scans from `pyrlyn/ci` (configured in `.github/infra.yml`).
+`.github/workflows/ci.yml` runs on every pull request to `main` and every push to it. It has:
+
+- the `jactionlint` job, the same check as the `hk.pkl` pre-push hook;
+- one `<os> (<target>)` job per target, running `./gradlew check`;
+- the `fuzz and Unicode (linuxX64)` job, for the checks kept out of `check` (T25).
+
+SonarCloud runs through its GitHub app. The shared `pyrlyn/ci` scans are off: `pipeline.yml` was
+removed in 1669905, and `.github/infra.yml` stays for when that workflow is restored.
 
 | Runner | Target | What it runs |
 | --- | --- | --- |
 | macOS (hosted or the dedicated Mac) | `macosArm64` | `./gradlew check` (core and macOS host) |
-| Ubuntu | `linuxX64` | `./gradlew check`, later fuzz smoke and Unicode freshness (T25) |
+| Ubuntu | `linuxX64` | `./gradlew check`; the reference terminal bench (T3) |
+| Ubuntu, `fuzz and Unicode (linuxX64)` | `linuxX64` | `:vesper-unicode:checkUcd` against the pinned data files; the fuzz corpora of `vesper-parser`, `vesper-harness` and `vesper-image` for 30 s each |
 | Windows | `mingwX64` | `./gradlew check` (core and Windows host) |
 
-T29 makes the `<os> (<target>)` jobs required. Draft pull requests skip the heavy jobs until
-they are marked ready. `SKIP_CI_TESTS` and `MACOS_CI_DISABLED` remain the only explicit skip
-switches.
+### Required checks on `main`
+
+The `main` ruleset requires these checks from GitHub Actions (T29):
+
+- `macos-14 (macosArm64)`
+- `ubuntu-24.04 (linuxX64)`
+- `windows-2025 (mingwX64)`
+- `jactionlint`
+- `fuzz and Unicode (linuxX64)`
+
+The names are the job names in `ci.yml`. Renaming a job or a matrix entry needs the ruleset changed
+with it, or every pull request waits on a check that never reports.
+
+Each push to `main` runs in its own concurrency group, so every commit there gets a run. A pull
+request cancels its own older run.
+
+What skips, and how it shows:
+
+- **Draft pull requests:** the heavy jobs skip until the pull request is marked ready.
+- **Documentation-only changes:** the `<os> (<target>)` jobs run with every step a no-op, and the
+  fuzz job skips. GitHub counts a job skipped by its `if` as passing.
+- **`SKIP_CI_TESTS` and `MACOS_CI_DISABLED`:** the only explicit switches. Each leaves a notice in
+  the run that it skipped the tests, or the macOS build.
 
 ## 7. Repository history
 

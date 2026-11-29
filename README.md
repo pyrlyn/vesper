@@ -1,10 +1,10 @@
-# Vesper
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="brand/logo-dark.svg"><img src="brand/logo.svg" width="32" height="32" alt="" align="absmiddle"></picture> Vesper</h1>
 
 A terminal for macOS and Windows, written in Kotlin. A Kotlin/Native core parses the terminal stream, keeps the screen and scrollback, and encodes input; each platform gets a Kotlin/Native host over its own APIs (AppKit, Metal and CoreText on macOS; Win32, Direct3D 11 and DirectWrite on Windows) that calls the core directly. The design comes from the Figma file [Modern terminal](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal); each screen is described in [`docs/design/`](docs/design/).
 
 ## Status
 
-The core is built and tested: the VT parser, Unicode tables, grid and scrollback with reflow, terminal state, input encoders, selection and search, images (kitty, iTerm2, sixel) and the PTY layer. The macOS app runs the user's shell in one window, drawn with Metal (CoreText where there is no GPU); input methods, accessibility and the Windows host come next; the plan is in [`PLAN.md`](PLAN.md) and the tasks in [`plan/`](plan/README.md).
+The core is built and tested: the VT parser, Unicode tables, grid and scrollback with reflow, terminal state, input encoders, selection and search, images (kitty, iTerm2, sixel) and the PTY layer. The macOS app runs the user's shell in one window, drawn with Metal (CoreText where there is no GPU), with input methods (CJK composition), VoiceOver reading, mouse selection, copy, a find bar and jumps between shell prompts (OSC 133); the Windows host comes next; the plan is in [`PLAN.md`](PLAN.md) and the tasks in [`plan/`](plan/README.md).
 
 ## Requirements
 
@@ -24,13 +24,25 @@ Lints (ktlint) and runs the native tests of every module for the host's targets.
 ./gradlew :vesper-macos:linkDebugExecutableMacosArm64 && vesper-macos/build/bin/macosArm64/debugExecutable/vesper-macos.kexe
 ```
 
+## Run (Windows)
+
+```bash
+./gradlew :vesper-windows:linkDebugExecutableMingwX64 && vesper-windows/build/bin/mingwX64/debugExecutable/vesper-windows.exe
+```
+
+A macOS host builds the same `.exe` (Zig from `mise.toml` must be installed); it runs only on Windows. It runs the user's shell (`COMSPEC`) in one window drawn with Direct3D 11, with keys, mouse, wheel, paste (Ctrl+Shift+V, Shift+Insert) and focus. It follows live resizes and DPI changes, takes the shell's title as the window's, and puts OSC 52 writes on the clipboard.
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `vesper-unicode`, `vesper-parser`, `vesper-grid`, `vesper-input`, `vesper-pty`, `vesper-term` | The Kotlin/Native core, layered as `PLAN.md` section 3 describes |
+| `vesper-sync` | The system's locks, condition variables and threads, for every module that runs its own |
 | `vesper-session` | A terminal and the child it runs, under one lock: what each window holds |
-| `vesper-macos` | The macOS app over AppKit, Metal and CoreText |
+| `vesper-config` | The config file: font, colour scheme, scrollback and key bindings, parsed and validated, edited in place and reloaded live; key binding defaults for macOS and for Windows and Linux |
+| `vesper-host` | What both apps draw with that no graphics API owns: the palette from the config's theme, its key bindings and font zoom, the pane tree of splits and its layout, the settings window's fields, the frame turned into quads, the glyph atlas's layout and cache, its bitmaps, and what a window takes from the terminal's events |
+| `vesper-macos` | The macOS app over AppKit, Metal and CoreText; it applies `~/.config/vesper/config.toml` live and has a Settings window (⌘,), windows (⌘N), native tabs (⌘T) and split panes (⌘D, ⇧⌘D, ⌘W, ⌘], ⌘[) |
+| `vesper-windows` | The Windows app over Win32, Direct3D 11 and DirectWrite (in progress, T17); it applies `%APPDATA%\vesper\config.toml` live and has a Settings dialog (Ctrl+, or the system menu), windows (Ctrl+Shift+N), tabs under a strip of labels (Ctrl+Shift+T) and split panes (Ctrl+Shift with D, E, W, ], [) |
 | `vesper-png`, `vesper-image` | Allocation-capped PNG decoding and the image store with the kitty, iTerm2 and sixel decoders |
 | `vesper-harness`, `vesper-bench` | Conformance harness and benchmarks for the core |
 | `build-logic` | Gradle convention plugins and the Unicode table generator |
