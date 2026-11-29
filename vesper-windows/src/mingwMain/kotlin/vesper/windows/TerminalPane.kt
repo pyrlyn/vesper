@@ -26,6 +26,7 @@ import vesper.pty.SpawnOptions
 import vesper.session.Session
 import vesper.term.Event
 import vesper.term.Frame
+import vesper.term.PreeditClause
 
 /** What a pane needs from the window it is a part of. */
 interface PaneWindow {
@@ -118,10 +119,31 @@ class TerminalPane(
     /** The pane's text as a screen reader reads it now, its cells placed in the client area; null before the program starts. */
     fun snapshot(look: TextLook? = null): TextSnapshot? {
         val current = session ?: return null
+        return TextSnapshot.capture(frame, current.viewportText(), geometry(), look)
+    }
+
+    /** Where the input method's candidate window goes, in client-area pixels. */
+    fun compositionBox(): PixelRect = geometry().compositionBox(frame.preedit, frame.cursor)
+
+    /**
+     * Shows the input method's composing text over the cursor (none when [text] is empty), with the
+     * view brought back to the cursor so the text is seen where it will go.
+     */
+    fun setPreedit(
+        text: String,
+        caret: Int,
+        clauses: List<PreeditClause>,
+    ) {
+        frame.setPreedit(text, caret, clauses)
+        if (text.isNotEmpty()) session?.scrollDisplay(-Int.MAX_VALUE)
+        refresh()
+    }
+
+    // The pane's cells in the client area: its text starts inside the padding.
+    private fun geometry(): CellGeometry {
         val scale = window.scale
         val inset = PADDING * scale
-        val geometry = CellGeometry(window.cell.width * scale, window.cell.height * scale, viewport.x + inset, viewport.y + inset)
-        return TextSnapshot.capture(frame, current.viewportText(), geometry, look)
+        return CellGeometry(window.cell.width * scale, window.cell.height * scale, viewport.x + inset, viewport.y + inset)
     }
 
     // Client-area pixels, which the window hands on as they came; the pane's text starts at its corner.

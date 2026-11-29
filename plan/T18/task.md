@@ -2,7 +2,7 @@
 status: in progress
 priority: P2
 complexity: 5
-readiness: 60%
+readiness: 75%
 agent: Claude Code / claude-opus-5-5
 ---
 
@@ -66,13 +66,39 @@ and back, so it is the text every slice reads.
      for the panes, only while a client listens.
    - Check: common tests, plus a ShellTest that selects through a range, reads an attribute and
      sees the selection come back.
-5. **TSF composition.**
+5. **TSF composition** (done).
    - A cinterop of `msctf.h`.
    - A context owner with no text store, as Windows Terminal has.
    - The composition and its clauses carried into the frame's preedit, and the result sent to the
      program.
+
+   Plan:
+   - Cinterop:
+     - Kotlin/Native's sysroot `msctf.h` is generated from IDL and complete, except that it has
+       no `ITfContextOwner`. That vtable is built by hand from the Windows SDK header (in
+       microsoft/win32metadata).
+     - The class ids and `GUID_PROP_COMPOSING` are in no import library here, so they are
+       spelled out.
+   - Common code: `CompositionTracker` and `CompositionSplit`, ported from the C# reference,
+     with its tests.
+   - `TsfInput`:
+     - one `ComObject` with four interfaces: owner, composition sink, edit sink, edit session;
+     - activated with Windows Terminal's flags;
+     - the composition is read in an edit session, finished text is sent, and the rest goes to
+       the focused pane's preedit;
+     - if TSF cannot start, the window runs without it.
+   - The window:
+     - `VK_PROCESSKEY` is the IME's;
+     - a pending composition is read before any other key;
+     - characters are dropped while a composition is open;
+     - focus goes to TSF;
+     - `GetTextExt` answers the pane's composition box on screen.
+   - Check: common tests, plus a Windows test that starts TSF and calls the owner and sinks
+     through their vtables.
 6. **TSF candidate window and finish.**
-   - The candidate window at the composition or the cursor.
+   - The candidate window at the composition or the cursor. `GetTextExt` already answers the
+     composition box on screen (slice 5); what is left is checking it with a real IME and
+     moving it when the pane scrolls or the window moves.
    - Focus and DPI changes.
    - Host tests.
 

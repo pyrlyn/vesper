@@ -1,0 +1,6 @@
+# The Text Services Framework interfaces and types, which the platform.windows bindings leave out.
+# The sysroot header lacks ITfContextOwner, whose vtable TsfInput.kt builds by hand.
+package = vesper.windows.tsf
+headers = msctf.h
+headerFilter = msctf.h textstor.h
+compilerOpts = -D_WIN32_WINNT=0x0A00

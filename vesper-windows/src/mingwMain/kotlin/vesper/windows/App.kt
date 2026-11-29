@@ -10,6 +10,7 @@ import kotlinx.cinterop.toLong
 import platform.posix.getenv
 import platform.windows.AppendMenuW
 import platform.windows.COINIT_APARTMENTTHREADED
+import platform.windows.ClientToScreen
 import platform.windows.CoInitializeEx
 import platform.windows.GetSystemMenu
 import platform.windows.HWND
@@ -26,9 +27,12 @@ import platform.windows.ScreenToClient
 import platform.windows.SetWindowTextW
 import platform.windows.WM_APP
 import platform.windows.WM_CAPTURECHANGED
+import platform.windows.WM_CHAR
 import platform.windows.WM_ENTERSIZEMOVE
 import platform.windows.WM_EXITSIZEMOVE
 import platform.windows.WM_GETOBJECT
+import platform.windows.WM_KEYDOWN
+import platform.windows.WM_KEYUP
 import platform.windows.WM_LBUTTONDOWN
 import platform.windows.WM_LBUTTONUP
 import platform.windows.WM_MBUTTONDOWN
@@ -40,6 +44,8 @@ import platform.windows.WM_RBUTTONDOWN
 import platform.windows.WM_RBUTTONUP
 import platform.windows.WM_SIZING
 import platform.windows.WM_SYSCOMMAND
+import platform.windows.WM_SYSKEYDOWN
+import platform.windows.WM_SYSKEYUP
 import platform.windows.WM_XBUTTONDOWN
 import platform.windows.WM_XBUTTONUP
 import vesper.config.Action
@@ -66,6 +72,7 @@ import vesper.host.zoomedSize
 import vesper.input.KeyEvent
 import vesper.pty.PtyException
 import vesper.session.Session
+import vesper.term.PreeditClause
 import vesper.term.TextCell
 import vesper.windows.uia.UiaRootObjectId
 import kotlin.concurrent.atomics.AtomicLong
@@ -174,6 +181,34 @@ class App(
     // Null while CreateWindowExW sends its first messages, before the window is assigned.
     private var input: WindowInput? = null
 
+    // The input method's composition goes to the focused pane: shown there, and sent to its program once finished.
+    private val inputMethod =
+        object : TsfClient {
+            override val hwnd: HWND get() = window.hwnd
+
+            override fun compositionBox(): PixelRect = onScreen(focusedPane?.compositionBox() ?: PixelRect(0.0, 0.0, 0.0, 0.0))
+
+            override fun viewport(): PixelRect {
+                val (width, height) = window.clientSize
+                return onScreen(PixelRect(0.0, 0.0, width.toDouble(), height.toDouble()))
+            }
+
+            override fun preedit(
+                text: String,
+                caret: Int,
+                clauses: List<PreeditClause>,
+            ) {
+                focusedPane?.setPreedit(text, caret, clauses)
+            }
+
+            override fun commit(text: String) {
+                focusedPane?.session?.text(text)
+            }
+        }
+
+    // Null when TSF cannot start: typing and dead keys still work, only composition does not.
+    private var tsf: TsfInput? = null
+
     /** The window in the automation tree, once a client has asked for it. */
     internal var automation: RootProvider? = null
         private set
@@ -182,6 +217,7 @@ class App(
         val (width, height) = window.clientSize
         chain = SwapChain.create(gpu, window.hwnd, width, height)
         input = WindowInput(window.hwnd, this)
+        tsf = TsfInput.start(inputMethod)
         selected = newTab().also { tabs += it }
         layout()
         if (live != null) {
@@ -352,11 +388,36 @@ class App(
             }
 
             else -> {
+                if (inputMethodTakes(message, wParam)) return true
                 return mouse(message, wParam, lParam) ?: input?.handle(message, wParam, lParam) ?: false
             }
         }
         return false
     }
+
+    /**
+     * Whether the input method takes [message]: its own keys, and the characters of an open composition,
+     * which belong to it. Any other key first sends a composition that has just finished.
+     */
+    private fun inputMethodTakes(
+        message: Int,
+        wParam: ULong,
+    ): Boolean {
+        val method = tsf ?: return false
+        return when (message) {
+            WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP -> method.intercept(wParam.toInt())
+            WM_CHAR -> method.composing
+            else -> false
+        }
+    }
+
+    // Client-area pixels to the screen's, which TSF places its windows in.
+    private fun onScreen(box: PixelRect): PixelRect =
+        memScoped {
+            val origin = alloc<POINT>()
+            ClientToScreen(window.hwnd, origin.ptr)
+            box.copy(x = box.x + origin.x, y = box.y + origin.y)
+        }
 
     /** Hands a mouse message to its pane; null when [message] is not the mouse's. */
     private fun mouse(
@@ -410,6 +471,9 @@ class App(
     }
 
     override fun closed() {
+        // TSF lets go of the window before it goes.
+        tsf?.close()
+        tsf = null
         automation?.let {
             // Clients are told the window's elements are gone, and UI Automation lets go of the root.
             it.core.returnProvider(window.hwnd, 0u, 0, null)
@@ -438,6 +502,7 @@ class App(
     override fun focusChanged(focused: Boolean) {
         windowFocused = focused
         focusedPane?.focusChanged(focused)
+        if (focused) tsf?.focus() else tsf?.unfocus()
     }
 
     override fun shortcut(event: KeyEvent): Boolean {
@@ -688,6 +753,8 @@ class App(
     override fun close() {
         // Stopped first, so no change is posted to a window on its way out.
         live?.close()
+        tsf?.close()
+        tsf = null
         settingsDialog?.close()
         settingsDialog = null
         tabs.forEach { it.close() }

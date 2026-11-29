@@ -33,6 +33,8 @@ kotlin {
         compilations.getByName("main").cinterops.create("uiautomation") {
             includeDirs(zigHeaders)
         }
+        // The sysroot's msctf.h is generated from IDL and compiles as it is.
+        compilations.getByName("main").cinterops.create("tsf")
         binaries.executable {
             entryPoint = "vesper.windows.main"
             // A GUI program: no console window opens beside it.
