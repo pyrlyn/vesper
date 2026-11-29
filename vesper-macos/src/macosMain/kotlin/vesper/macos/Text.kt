@@ -59,7 +59,8 @@ private const val FALLBACK_ADVANCE = 0.6
  * The configured [font] (the user's fixed-pitch font for an empty family or one this Mac lacks) and
  * its bold and italic faces, and one line of text drawn with CoreText. Text takes its colour from the
  * context's fill colour, so one attribute set per face serves every colour. CoreText falls back to
- * other fonts for characters this one lacks.
+ * other fonts for characters this one lacks, to the bundled Nerd Font symbols ([bundledSymbols])
+ * before the system's.
  */
 internal class TextStyle(
     val font: Font = Settings.DEFAULT.font,
@@ -80,7 +81,8 @@ internal class TextStyle(
         faces =
             (0 until FACES).map { traits ->
                 val mask = traitMask(traits)
-                if (traits == 0) regular else CTFontCreateCopyWithSymbolicTraits(regular, 0.0, null, mask, mask) ?: regular
+                val face = if (traits == 0) regular else CTFontCreateCopyWithSymbolicTraits(regular, 0.0, null, mask, mask) ?: regular
+                withFallback(face, bundledSymbols)
             }
         ascent = CTFontGetAscent(regular)
         val height = ceil(ascent + CTFontGetDescent(regular) + CTFontGetLeading(regular))

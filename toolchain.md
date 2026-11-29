@@ -16,7 +16,7 @@
 | WezTerm 20240203-110809-5046fc22, Contour 0.8.0.9335 | their GitHub release `.deb`s, pinned by SHA-256 in `vesper-bench/terminals.sh` | Reference terminals the T3 baseline times; Ubuntu does not package them | https://github.com/wezterm/wezterm, https://github.com/contour-terminal/contour |
 | Zig | mise (`mise.toml` pins 0.17.1) | Supplies mingw-w64's IDL-generated DirectWrite headers (`dwrite*.h`, `dcommon.h`) that `vesper-windows` binds with cinterop; the Kotlin/Native sysroot's copies do not compile as C (`research.md` §6.2). No Zig code is built | https://codeberg.org/ziglang/zig |
 
-The PTY bindings (POSIX PTY, ConPTY) and the locks and threads need no package: `vesper-pty` and `vesper-sync` declare them in their own cinterop `.def` files, compiled by the clang that ships with Kotlin/Native (`plan/T8/task.md` says why). `vesper-windows` binds Direct3D 11, DXGI, DirectWrite and the HLSL compiler the same way (`directx.def`, headers only), linking the sysroot's `d3d11`, `dxgi`, `dxguid`, `dwrite` and `d3dcompiler_47` import libraries; `d3dcompiler_47.dll` ships with Windows 10 and later.
+The PTY bindings (POSIX PTY, ConPTY) and the locks and threads need no package: `vesper-pty` and `vesper-sync` declare them in their own cinterop `.def` files, compiled by the clang that ships with Kotlin/Native (`plan/T8/task.md` says why). `vesper-macos` binds the Mach-O section calls the same way (`macho.def`, headers only). `vesper-windows` binds Direct3D 11, DXGI, DirectWrite and the HLSL compiler the same way (`directx.def`, headers only), linking the sysroot's `d3d11`, `dxgi`, `dxguid`, `dwrite` and `d3dcompiler_47` import libraries; `d3dcompiler_47.dll` ships with Windows 10 and later.
 
 Fuzzing needs no package either (T25). No coverage-guided fuzzer runs Kotlin/Native code: kotlinx.fuzz (https://github.com/JetBrains-Research/kotlinx.fuzz) is built on Jazzer and runs only on the JVM, the modules have no JVM target, and Kotlin/Native has no libFuzzer integration. Each fuzz target therefore keeps a seeded corpus in its tests through `vesper.harness.fuzzCases`, on `kotlin.random` and `kotlin.time`. The CI job `fuzz and Unicode (linuxX64)` runs those corpora for 30 s each from a fresh seed (`VESPER_FUZZ_SECONDS`, `VESPER_FUZZ_SEED`), and runs `:vesper-unicode:checkUcd`, which downloads the pinned data files from unicode.org with the JDK's HTTP client and checks their SHA-256s. That job uses only the programs above.
 
@@ -54,6 +54,12 @@ On 2026-11-28 the audit covered 113 artifacts:
 | org.jetbrains.kotlinx:kotlinx-serialization-json 1.13.0 | local (`vesper-config` tests) | https://github.com/Kotlin/kotlinx.serialization | Renders `docs/config.schema.json` from the config model in the staleness test; the same release as the core runtime |
 | org.jetbrains.kotlin:kotlin-serialization (version from the Kotlin plugin) | local (`gradle/libs.versions.toml`, used by `build-logic`) | https://github.com/JetBrains/kotlin | The kotlinx.serialization compiler plugin, `org.jetbrains.kotlin.plugin.serialization`, applied by `vesper-config` |
 | ch.qos.logback:logback-classic, logback-core 1.5.38 | local (`gradle/libs.versions.toml`, a constraint on the `ktlint` configuration in `vesper.kmp`) | https://github.com/qos-ch/logback | Not a direct dependency: raises the logback that ktlint-cli 1.8.0 runs on past its advisories (T900) |
+
+## Bundled assets
+
+| Asset | Where | Source | Why here |
+| --- | --- | --- | --- |
+| Symbols Nerd Font Mono 3.5.1 (MIT) | local (`vesper-macos/fonts/`, with its `LICENSE`; linked into every macOS binary with `-sectcreate __TEXT __nerd_symbols`) | https://github.com/ryanoasis/nerd-fonts | Powerline extras and Nerd Font icons in prompts draw with no Nerd Font installed; the macOS renderer falls back to it before the system fonts |
 
 ## Linkers
 
