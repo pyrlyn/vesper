@@ -340,9 +340,21 @@ class ShellTest {
             assertTrue(same)
             assertEquals(HResult.INVALID_ARG, found.compare(simple), "an element is no range")
 
+            // Selecting a range goes through the terminal and comes back as the pane's selection.
+            val word = assertNotNull(document.findText("vesper"))
+            word.select()
+            assertEquals("vesper", text.selectionText())
+            assertEquals(app.text.font.family, word.attribute(AttributeId.FONT_NAME))
+            assertEquals(false, word.attribute(AttributeId.IS_ITALIC))
+            assertEquals(root.core.notSupported, word.attribute(AttributeId.IS_READ_ONLY + 1), "an attribute the terminal does not report")
+            val plain = assertNotNull(document.findAttribute(AttributeId.IS_ITALIC, false), "upright text")
+            assertNull(document.findAttribute(AttributeId.IS_ITALIC, true), "nothing is italic")
+            // A paint raises the events; with no client listening nothing is read, and nothing fails.
+            root.refresh()
+
             root.close()
             assertEquals(HResult.ELEMENT_NOT_AVAILABLE, simple.propertyResult(NAME), "the window let go")
-            listOf(found, document, text, simple, parent, right, left).forEach(::release)
+            listOf(plain, word, found, document, text, simple, parent, right, left).forEach(::release)
             root.release()
         }
     }

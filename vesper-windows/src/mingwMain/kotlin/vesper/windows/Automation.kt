@@ -14,6 +14,7 @@ import platform.windows.ClientToScreen
 import platform.windows.HWND
 import platform.windows.POINT
 import platform.windows.SAFEARRAY
+import vesper.term.TextCell
 import vesper.term.TextRange
 import vesper.windows.uia.NavigateDirection_FirstChild
 import vesper.windows.uia.NavigateDirection_LastChild
@@ -36,6 +37,12 @@ internal interface AutomationSource {
     /** Gives [pane] the keys. */
     fun focusPane(pane: Int)
 
+    /** Selects [cells] of [pane] through its terminal; null clears its selection. */
+    fun select(
+        pane: Int,
+        cells: Pair<TextCell, TextCell>?,
+    )
+
     /** Whether the window has the keyboard focus. */
     val hasFocus: Boolean
 }
@@ -50,6 +57,9 @@ private const val IS_ENABLED = 30010
 internal const val AUTOMATION_ID = 30011
 private const val CLASS_NAME = 30012
 internal const val DOCUMENT_CONTROL = 50030
+private const val FOCUS_CHANGED_EVENT = 20005
+private const val TEXT_SELECTION_CHANGED_EVENT = 20014
+private const val TEXT_CHANGED_EVENT = 20015
 
 /** A fragment of the window's automation tree: the window itself or one of its panes. */
 internal sealed class Fragment(
@@ -89,6 +99,7 @@ internal class RootProvider(
 ) : Fragment(listOf(simpleFace, fragmentFace, rootFace)) {
     private var source: AutomationSource? = source
     private val panes = HashMap<Int, PaneProvider>()
+    private val focus = PaneFocusTracker()
 
     override val root: RootProvider get() = this
 
@@ -139,6 +150,19 @@ internal class RootProvider(
             corner.x.toDouble() to corner.y.toDouble()
         }
 
+    /**
+     * The window painted: a pane's text, selection or caret may have changed, or the keys moved to
+     * another pane or came or went. Tells a listening client; nothing is read while none listens.
+     */
+    fun refresh() {
+        val window = source ?: return
+        val listening = core.listening
+        val now = elements()
+        now.forEach { pane(it.pane).raiseChanges(listening) }
+        val announce = focus.observe(window.hasFocus, now.firstOrNull { it.focused }?.pane) ?: return
+        if (listening) core.raise(pane(announce).pointer(simpleFace), FOCUS_CHANGED_EVENT)
+    }
+
     /** The window has gone: clients are cut off from every element, and later calls fail as not available. */
     fun close() {
         panes.values.forEach(::drop)
@@ -158,6 +182,9 @@ internal class PaneProvider(
     override val root: RootProvider,
     val pane: Int,
 ) : Fragment(listOf(simpleFace, fragmentFace, textFace)) {
+    private val textChanges = TextChangeTracker()
+    private val selectionMoves = SelectionTracker()
+
     init {
         root.addRef()
     }
@@ -203,6 +230,19 @@ internal class PaneProvider(
 
     /** The pane's text now; each range a client gets keeps the one it was made from. */
     fun snapshot(): TextSnapshot = root.window.snapshot(pane) ?: throw ComException("pane $pane", HResult.ELEMENT_NOT_AVAILABLE)
+
+    fun select(cells: Pair<TextCell, TextCell>?) = root.window.select(pane, cells)
+
+    /** Raises TextChanged and TextSelectionChanged for what changed since the last paint; one snapshot serves both. */
+    fun raiseChanges(listening: Boolean) {
+        var taken: TextSnapshot? = null
+        val now = { taken ?: root.window.snapshot(pane).also { taken = it } }
+        // A pane whose program has not started has no text to report yet.
+        val text = textChanges.observe(listening && now() != null) { now()!!.viewport.text }
+        if (text != null) root.core.raise(pointer(simpleFace), TEXT_CHANGED_EVENT)
+        val moved = selectionMoves.observe(listening && now() != null) { now()!!.let { it.selection ?: it.caret } }
+        if (moved) root.core.raise(pointer(simpleFace), TEXT_SELECTION_CHANGED_EVENT)
+    }
 
     /** A new range over a fresh snapshot, with its reference handed to the caller. */
     fun range(pick: (TextSnapshot) -> TextRange): COpaquePointer {

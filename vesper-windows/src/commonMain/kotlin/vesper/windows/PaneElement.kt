@@ -48,3 +48,23 @@ fun List<PaneElement>.at(
     firstOrNull { (_, _, b) ->
         x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height
     }
+
+/** Decides which pane to announce as having the keyboard focus, and when. */
+class PaneFocusTracker {
+    private var announced: Int? = null
+
+    /**
+     * The pane to announce, or null for none. [pane] takes the typing; it counts only while the
+     * window has the keyboard focus, and losing that forgets the last announcement, so getting it
+     * back announces again.
+     */
+    fun observe(
+        windowFocused: Boolean,
+        pane: Int?,
+    ): Int? {
+        val now = if (windowFocused) pane else null
+        if (now == announced) return null
+        announced = now
+        return now
+    }
+}

@@ -108,7 +108,6 @@ import vesper.pty.SpawnOptions
 import vesper.session.Session
 import vesper.term.Event
 import vesper.term.Frame
-import vesper.term.SelectionKind
 import vesper.term.TextRange
 import vesper.term.ViewportText
 import vesper.term.rangeAt
@@ -543,14 +542,7 @@ internal class TerminalView(
     /** VoiceOver selecting text: the cells of the range's characters. An empty range only moves the insertion point, so it clears the selection. */
     override fun setAccessibilitySelectedTextRange(accessibilitySelectedTextRange: CValue<NSRange>) {
         val current = session ?: return
-        val cells = accessibilitySelectedTextRange.toTextRange()?.let(viewportText::cellsFor)
-        if (cells == null) {
-            current.selectClear()
-        } else {
-            val (first, last) = cells
-            current.select(SelectionKind.Cell, first.row, first.col)
-            current.selectExtend(last.row, last.col + last.cols - 1)
-        }
+        current.selectCells(accessibilitySelectedTextRange.toTextRange()?.let(viewportText::cellsFor))
         refresh()
         postSelectionChange()
     }

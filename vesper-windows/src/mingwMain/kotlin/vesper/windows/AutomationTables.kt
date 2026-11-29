@@ -96,13 +96,39 @@ internal class RangeProvider(
         range = range.withEndpoint(endpoint, other.range.at(otherEndpoint))
     }
 
-    // Until the attributes are wired, every one answers UI Automation's not-supported value.
-    fun attribute(out: CPointer<VARIANT>) {
-        out.store(null)
-        val notSupported = owner.root.core.notSupported ?: return
-        out.pointed.punkVal = notSupported.reinterpret()
-        out.pointed.vt = VT_UNKNOWN.convert()
+    /** Attribute [id] over the range, from the cell styles the snapshot copied. */
+    fun attribute(
+        id: Int,
+        out: CPointer<VARIANT>,
+    ) {
+        val core = owner.root.core
+        when (val result = snapshot.attributes?.get(range, id) ?: AttributeResult.Unsupported) {
+            is AttributeResult.Value -> out.store(result.value)
+            AttributeResult.Mixed -> out.storeReserved(core.mixed)
+            AttributeResult.Unsupported -> out.storeReserved(core.notSupported)
+        }
     }
+
+    /** The first run inside the range whose characters all have [value] for attribute [id]; null for none or a value of a type the terminal never answers. */
+    fun findAttribute(
+        id: Int,
+        value: CPointer<VARIANT>,
+        backward: Boolean,
+    ): COpaquePointer? {
+        val wanted = value.load() ?: return null
+        return snapshot.attributes?.find(range, id, wanted, backward)?.let(::copy)
+    }
+
+    /** Makes the range the terminal's selection; a range with no character clears it, as the caret has no selection. */
+    fun select() = owner.select(snapshot.cellsOf(range))
+}
+
+// One of UI Automation's reserved values, which a client tells apart by its pointer.
+private fun CPointer<VARIANT>.storeReserved(value: COpaquePointer?) {
+    store(null)
+    if (value == null) return
+    pointed.punkVal = value.reinterpret()
+    pointed.vt = VT_UNKNOWN.convert()
 }
 
 // Server side, and called on the window's thread by COM's rules: the panes are not thread-safe.
@@ -276,16 +302,16 @@ private val rangeTable: ITextRangeProviderVtbl =
                     HResult.OK
                 }
             }.reinterpret()
-        // Until the attributes are wired no run matches. The VARIANT is 24 bytes, so it comes as a pointer.
+        // The VARIANT is 24 bytes, so it comes as a pointer.
         FindAttribute =
             staticCFunction {
-                _: COpaquePointer?,
-                _: Int,
-                _: COpaquePointer?,
-                _: Int,
+                self: COpaquePointer?,
+                id: Int,
+                value: CPointer<VARIANT>?,
+                backward: Int,
                 out: CPointer<COpaquePointerVar>?,
                 ->
-                answer(out) { null }
+                answer(out) { range(self).findAttribute(id, value.required(), backward != 0) }
             }.reinterpret()
         // FindTextA: the cinterop reads the header with windows.h's FindText macro in force.
         FindTextA =
@@ -293,9 +319,9 @@ private val rangeTable: ITextRangeProviderVtbl =
                 answer(out) { range(self).find(needle.text(), backward != 0, ignoreCase != 0) }
             }.reinterpret()
         GetAttributeValue =
-            staticCFunction { self: COpaquePointer?, _: Int, out: CPointer<VARIANT>? ->
+            staticCFunction { self: COpaquePointer?, id: Int, out: CPointer<VARIANT>? ->
                 comCall {
-                    range(self).attribute(out.required())
+                    range(self).attribute(id, out.required())
                     HResult.OK
                 }
             }.reinterpret()
@@ -336,8 +362,14 @@ private val rangeTable: ITextRangeProviderVtbl =
                     HResult.OK
                 }
             }.reinterpret()
-        // Selecting through the core comes with the selection events.
-        Select = staticCFunction { _: COpaquePointer? -> HResult.NOT_IMPLEMENTED }.reinterpret()
+        Select =
+            staticCFunction { self: COpaquePointer? ->
+                comCall {
+                    range(self).select()
+                    HResult.OK
+                }
+            }.reinterpret()
+        // The terminal has one selection, so there is nothing to add to or take from.
         AddToSelection = staticCFunction { _: COpaquePointer? -> HResult.NOT_IMPLEMENTED }.reinterpret()
         RemoveFromSelection = staticCFunction { _: COpaquePointer? -> HResult.NOT_IMPLEMENTED }.reinterpret()
         // The terminal scrolls by the wheel and the keys, not at a client's request.

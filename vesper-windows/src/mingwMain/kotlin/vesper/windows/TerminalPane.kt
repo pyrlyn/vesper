@@ -116,12 +116,12 @@ class TerminalPane(
     fun screenText(): String = (0 until frame.rows).joinToString("\n") { frame.row(it)?.text.orEmpty() }
 
     /** The pane's text as a screen reader reads it now, its cells placed in the client area; null before the program starts. */
-    fun snapshot(): TextSnapshot? {
+    fun snapshot(look: TextLook? = null): TextSnapshot? {
         val current = session ?: return null
         val scale = window.scale
         val inset = PADDING * scale
         val geometry = CellGeometry(window.cell.width * scale, window.cell.height * scale, viewport.x + inset, viewport.y + inset)
-        return TextSnapshot.capture(frame, current.viewportText(), geometry)
+        return TextSnapshot.capture(frame, current.viewportText(), geometry, look)
     }
 
     // Client-area pixels, which the window hands on as they came; the pane's text starts at its corner.

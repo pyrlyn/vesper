@@ -66,6 +66,7 @@ import vesper.host.zoomedSize
 import vesper.input.KeyEvent
 import vesper.pty.PtyException
 import vesper.session.Session
+import vesper.term.TextCell
 import vesper.windows.uia.UiaRootObjectId
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -83,6 +84,9 @@ private const val SC_SETTINGS = 0x0010
 
 /** The window's title until the shell sets one, and again when it clears its own. */
 private const val TITLE = "Vesper"
+
+// A DIP is 1/96 inch and a point 1/72: UI Automation reports font sizes in points.
+private const val POINTS_PER_DIP = 72.0 / 96.0
 
 /** `%APPDATA%\vesper\config.toml`, or null when the environment has no APPDATA. */
 fun defaultConfigFile(): String? = defaultConfigPath(windows = true) { getenv(it)?.toKString() }
@@ -267,6 +271,8 @@ class App(
             renderer.render(chain.view, chain.width, chain.height, scale, strips + draws)
         }
         chain.present()
+        // Every change a client hears of (output, a selection, the keys moving) ends in a paint.
+        automation?.refresh()
     }
 
     override fun reply(
@@ -288,7 +294,17 @@ class App(
 
     override fun automationPanes(): List<PaneElement> = paneElements(paneList.map { it.viewport }, panes?.tree?.focused ?: -1)
 
-    override fun snapshot(pane: Int): TextSnapshot? = paneList.firstOrNull { it.id == pane }?.snapshot()
+    override fun snapshot(pane: Int): TextSnapshot? =
+        paneList.firstOrNull { it.id == pane }?.snapshot(TextLook(palette, text.font.family, text.font.size * POINTS_PER_DIP))
+
+    override fun select(
+        pane: Int,
+        cells: Pair<TextCell, TextCell>?,
+    ) {
+        val target = paneList.firstOrNull { it.id == pane } ?: return
+        target.session?.selectCells(cells)
+        target.refresh()
+    }
 
     override fun focusPane(pane: Int) {
         if (paneList.any { it.id == pane }) focus(pane)

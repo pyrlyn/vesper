@@ -15,6 +15,7 @@ import vesper.term.Event
 import vesper.term.Frame
 import vesper.term.SelectionKind
 import vesper.term.Terminal
+import vesper.term.TextCell
 import vesper.term.ViewportText
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -149,6 +150,17 @@ public class Session private constructor(
 
     /** Drops the selection. */
     public fun selectClear(): Unit = guarded(Unit) { terminal.selectClear() }
+
+    /**
+     * Selects the viewport cells from [cells]' first to its last, as [ViewportText.cellsFor] gives
+     * them for a screen reader's range; null, a range with no character, clears the selection.
+     */
+    public fun selectCells(cells: Pair<TextCell, TextCell>?) {
+        if (cells == null) return selectClear()
+        val (first, last) = cells
+        select(SelectionKind.Cell, first.row, first.col)
+        selectExtend(last.row, last.col + last.cols - 1)
+    }
 
     /** Whether anything is selected. */
     public val hasSelection: Boolean get() = guarded(false) { terminal.selection != null }

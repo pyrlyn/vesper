@@ -3,6 +3,7 @@ package vesper.windows
 import vesper.term.TextRange
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -223,5 +224,16 @@ class UiaTextTest {
         assertNull(tracker.observe(false, read("never")))
         assertEquals(TextChange(0, 1), tracker.observe(true, read("a\nb")), "listening again starts over")
         assertEquals(4, reads)
+    }
+
+    @Test
+    fun aSelectionMoveIsNewsOnlyToAListenerThatHasSeenTheOldOne() {
+        val tracker = SelectionTracker()
+        assertFalse(tracker.observe(false) { error("read while nobody listens") })
+        assertFalse(tracker.observe(true) { TextRange(0, 0) }, "the first look is the baseline")
+        assertFalse(tracker.observe(true) { TextRange(0, 0) })
+        assertTrue(tracker.observe(true) { TextRange(2, 5) })
+        assertFalse(tracker.observe(false) { TextRange(2, 5) })
+        assertFalse(tracker.observe(true) { TextRange(3, 3) }, "listening again starts from a new baseline")
     }
 }

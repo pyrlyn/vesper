@@ -56,6 +56,9 @@ internal class UiaCore private constructor(
     private val hostFromHwnd = module.named<CFunction<(HWND?, CPointer<COpaquePointerVar>?) -> Int>>("UiaHostProviderFromHwnd")
     private val disconnect = module.named<CFunction<(COpaquePointer?) -> Int>>("UiaDisconnectProvider")
     private val notSupportedValue = module.named<CFunction<(CPointer<COpaquePointerVar>?) -> Int>>("UiaGetReservedNotSupportedValue")
+    private val mixedValue = module.named<CFunction<(CPointer<COpaquePointerVar>?) -> Int>>("UiaGetReservedMixedAttributeValue")
+    private val raise = module.named<CFunction<(COpaquePointer?, Int) -> Int>>("UiaRaiseAutomationEvent")
+    private val clientsListening = module.named<CFunction<() -> Int>>("UiaClientsAreListening")
 
     /** WM_GETOBJECT's answer for [provider]; a null provider tells UI Automation the window's is going. */
     fun returnProvider(
@@ -79,12 +82,27 @@ internal class UiaCore private constructor(
     }
 
     /** The value that answers an attribute the terminal does not report; the core keeps it alive, so it is not released. */
-    val notSupported: COpaquePointer? by lazy {
+    val notSupported: COpaquePointer? by lazy { reserved(notSupportedValue) }
+
+    /** The value that answers an attribute a range's characters differ in; kept alive by the core too. */
+    val mixed: COpaquePointer? by lazy { reserved(mixedValue) }
+
+    /** Whether any client listens for any event, so a host skips the work of finding out what changed. */
+    val listening: Boolean get() = clientsListening.invoke() != 0
+
+    /** Tells the listening clients event [id] happened on [provider]; a failure is theirs, not the window's. */
+    fun raise(
+        provider: COpaquePointer,
+        id: Int,
+    ) {
+        raise.invoke(provider, id)
+    }
+
+    private fun reserved(get: CPointer<CFunction<(CPointer<COpaquePointerVar>?) -> Int>>): COpaquePointer? =
         memScoped {
             val out = alloc<COpaquePointerVar>()
-            if (notSupportedValue.invoke(out.ptr) < 0) null else out.value
+            if (get.invoke(out.ptr) < 0) null else out.value
         }
-    }
 
     companion object {
         // From System32 only: the DLL is no KnownDLL, so the default search would try the app's folder first.
@@ -137,6 +155,18 @@ internal fun doubles(values: List<Double>): CPointer<SAFEARRAY> =
 
 internal fun ints(values: List<Int>): CPointer<SAFEARRAY> =
     safeArray(VT_I4, values.size) { data -> values.forEachIndexed { i, v -> data.reinterpret<IntVar>()[i] = v } }
+
+/** A client's VARIANT as an Int, Double, Boolean or String; null for any other type. */
+internal fun CPointer<VARIANT>.load(): Any? {
+    val variant = pointed
+    return when (variant.vt.toUInt()) {
+        VT_I4 -> variant.lVal
+        VT_R8 -> variant.dblVal
+        VT_BOOL -> variant.boolVal.toInt() != 0
+        VT_BSTR -> variant.bstrVal.text()
+        else -> null
+    }
+}
 
 /** Stores [value] (an Int, Double, Boolean or String, or null for none) in a VARIANT a client passed. */
 internal fun CPointer<VARIANT>.store(value: Any?) {

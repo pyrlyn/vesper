@@ -12,13 +12,15 @@ import kotlinx.cinterop.invoke
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.readValue
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.value
+import platform.windows.SafeArrayDestroy
+import platform.windows.SafeArrayGetElement
 import platform.windows.SysFreeString
 import platform.windows.VARIANT
-import platform.windows.VT_BOOL
 import platform.windows.VT_BSTR
-import platform.windows.VT_I4
+import platform.windows.VT_UNKNOWN
 import vesper.windows.uia.IRawElementProviderFragmentVtbl
 import vesper.windows.uia.IRawElementProviderSimpleVtbl
 import vesper.windows.uia.ITextProviderVtbl
@@ -48,18 +50,63 @@ internal fun COpaquePointer.navigate(direction: UInt): COpaquePointer? =
 internal fun COpaquePointer.pattern(id: Int): COpaquePointer? =
     handedBack("GetPatternProvider") { vtable<IRawElementProviderSimpleVtbl>().GetPatternProvider!!(reinterpret(), id, it.reinterpret()) }
 
-/** A property as an Int, String or Boolean; null for one left to the default. */
-internal fun COpaquePointer.property(id: Int): Any? =
+/** A VARIANT a call filled, read as [load] reads it and then cleared, as a client clears it. */
+private fun variantFrom(
+    call: String,
+    body: (CPointer<VARIANT>) -> Int,
+): Any? =
     memScoped {
         val value = alloc<VARIANT>()
-        checkHr(vtable<IRawElementProviderSimpleVtbl>().GetPropertyValue!!(reinterpret(), id, value.ptr), "GetPropertyValue")
-        when (value.vt.toUInt()) {
-            VT_I4 -> value.lVal
-            VT_BOOL -> value.boolVal.toInt() != 0
-            VT_BSTR -> value.bstrVal.text().also { SysFreeString(value.bstrVal) }
-            else -> null
+        checkHr(body(value.ptr), call)
+        // A reserved value (not supported, mixed) is an IUnknown, which load leaves out.
+        val read = if (value.vt.toUInt() == VT_UNKNOWN) value.punkVal else value.ptr.load()
+        if (value.vt.toUInt() == VT_BSTR) SysFreeString(value.bstrVal)
+        read
+    }
+
+/** A property as an Int, String or Boolean; null for one left to the default. */
+internal fun COpaquePointer.property(id: Int): Any? =
+    variantFrom("GetPropertyValue") { vtable<IRawElementProviderSimpleVtbl>().GetPropertyValue!!(reinterpret(), id, it) }
+
+/** A text attribute over the range: a value, or one of UI Automation's reserved IUnknowns. */
+internal fun COpaquePointer.attribute(id: Int): Any? =
+    variantFrom("GetAttributeValue") { vtable<ITextRangeProviderVtbl>().GetAttributeValue!!(reinterpret(), id, it) }
+
+internal fun COpaquePointer.findAttribute(
+    id: Int,
+    value: Any,
+): COpaquePointer? =
+    memScoped {
+        val wanted = alloc<VARIANT>()
+        wanted.ptr.store(value)
+        try {
+            handedBack(
+                "FindAttribute",
+            ) { vtable<ITextRangeProviderVtbl>().FindAttribute!!(reinterpret(), id, wanted.readValue(), 0, it.reinterpret()) }
+        } finally {
+            if (wanted.vt.toUInt() == VT_BSTR) SysFreeString(wanted.bstrVal)
         }
     }
+
+internal fun COpaquePointer.select() {
+    checkHr(vtable<ITextRangeProviderVtbl>().Select!!(reinterpret()), "Select")
+}
+
+/** The text of the one range GetSelection hands back. */
+internal fun COpaquePointer.selectionText(): String {
+    val array = handedBack("GetSelection") { vtable<ITextProviderVtbl>().GetSelection!!(reinterpret(), it.reinterpret()) }!!
+    return try {
+        memScoped {
+            val first = alloc<COpaquePointerVar>()
+            val at = alloc<IntVar>()
+            checkHr(SafeArrayGetElement(array.reinterpret(), at.ptr, first.ptr), "SafeArrayGetElement")
+            // GetElement added a reference, which the destroy below does not take.
+            first.value!!.read().also { release(first.value) }
+        }
+    } finally {
+        SafeArrayDestroy(array.reinterpret())
+    }
+}
 
 /** The HRESULT of asking for a property, for a call that is meant to fail. */
 internal fun COpaquePointer.propertyResult(id: Int): Int =

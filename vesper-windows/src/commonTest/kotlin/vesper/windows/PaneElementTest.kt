@@ -34,4 +34,15 @@ class PaneElementTest {
         assertNull(elements.at(50.0, 10.0), "the strip")
         assertNull(elements.at(50.0, 70.0), "the bottom edge")
     }
+
+    @Test
+    fun focusIsAnnouncedOncePerPaneWhileTheWindowHasIt() {
+        val tracker = PaneFocusTracker()
+        assertNull(tracker.observe(false, 3), "the window has no focus")
+        assertEquals(3, tracker.observe(true, 3))
+        assertNull(tracker.observe(true, 3), "said already")
+        assertEquals(7, tracker.observe(true, 7))
+        assertNull(tracker.observe(false, 7))
+        assertEquals(7, tracker.observe(true, 7), "getting the focus back says it again")
+    }
 }

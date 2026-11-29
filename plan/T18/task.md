@@ -2,7 +2,7 @@
 status: in progress
 priority: P2
 complexity: 5
-readiness: 45%
+readiness: 60%
 agent: Claude Code / claude-opus-5-5
 ---
 
@@ -44,10 +44,28 @@ and back, so it is the text every slice reads.
    - A root fragment for the window and one child per pane, answered from `WM_GETOBJECT`.
    - `ITextProvider` and `ITextRangeProvider` over a snapshot. Every attribute answers "not
      supported" and `Select` is not implemented until slice 4.
-4. **UI Automation events and selection.**
+4. **UI Automation events and selection** (done).
    - The selection both ways and the attributes.
    - Focus changes.
    - Text-changed events, raised only while `UiaClientsAreListening`.
+
+   Plan:
+   - `Session.selectCells` selects a span of viewport cells, or clears for none. VoiceOver's
+     setter on macOS moves to it, so both hosts share it.
+   - Common code: `SelectionTracker` (the selection or caret moved) and `PaneFocusTracker` (the
+     pane to announce), with tests. They follow the C# reference.
+   - `UiaCore` looks up `UiaRaiseAutomationEvent`, `UiaClientsAreListening` and the reserved
+     mixed value.
+   - Ranges:
+     - `Select` selects the range's cells.
+     - `GetAttributeValue` answers from the snapshot's `TextAttributes`: unsupported, mixed or a
+       value.
+     - `FindAttribute` reads the client's VARIANT.
+     - The pane's `TextLook` comes from the window's palette and font.
+   - After each paint, the root raises focus-changed, text-changed and text-selection-changed
+     for the panes, only while a client listens.
+   - Check: common tests, plus a ShellTest that selects through a range, reads an attribute and
+     sees the selection come back.
 5. **TSF composition.**
    - A cinterop of `msctf.h`.
    - A context owner with no text store, as Windows Terminal has.
