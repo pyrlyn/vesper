@@ -21,12 +21,17 @@ import platform.windows.WM_CHAR
 import platform.windows.WM_DPICHANGED
 import platform.windows.WM_ENTERSIZEMOVE
 import platform.windows.WM_EXITSIZEMOVE
+import platform.windows.WM_GETOBJECT
 import platform.windows.WM_KEYDOWN
 import platform.windows.WM_KEYUP
 import platform.windows.WM_LBUTTONDOWN
 import platform.windows.WM_LBUTTONUP
 import platform.windows.WM_SIZING
 import vesper.config.Action
+import vesper.windows.uia.NavigateDirection_FirstChild
+import vesper.windows.uia.NavigateDirection_NextSibling
+import vesper.windows.uia.NavigateDirection_Parent
+import vesper.windows.uia.UiaRootObjectId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -298,6 +303,47 @@ class ShellTest {
             assertNull(exiting.session)
             app.perform(Action.ClosePane)
             assertSame(app, closed)
+        }
+    }
+
+    @Test
+    fun aScreenReaderFindsEveryPaneAndReadsItsText() {
+        withShell { app ->
+            app.command("echo vesper")
+            app.waitFor("no echo") { screen -> screen.lines().any { it.trimEnd() == "vesper" } }
+            app.perform(Action.SplitRight)
+            app.waitFor("no prompt in the new pane") { it.contains(">") }
+            // What UI Automation does with a request it did not send is its own business; the window makes its root.
+            SendMessageW(app.window.hwnd, WM_GETOBJECT.convert(), 0u, UiaRootObjectId.toLong())
+            assertNotNull(app.automation, "no root object")
+
+            val root = RootProvider(app, assertNotNull(UiaCore.loaded))
+            val left = assertNotNull(root.pointer(fragmentFace).navigate(NavigateDirection_FirstChild))
+            val right = assertNotNull(left.navigate(NavigateDirection_NextSibling))
+            assertNull(right.navigate(NavigateDirection_NextSibling), "two panes")
+            val parent = assertNotNull(right.navigate(NavigateDirection_Parent))
+            assertEquals(root.pointer(fragmentFace), parent)
+            val simple = left.ask(simpleFace)
+            assertEquals("Terminal, pane 1", simple.property(NAME))
+            assertEquals(DOCUMENT_CONTROL, simple.property(CONTROL_TYPE))
+
+            val text = assertNotNull(simple.pattern(TEXT_PATTERN))
+            val document = text.documentRange()
+            assertTrue(document.read().lines().any { it.trimEnd() == "vesper" }, document.read())
+            // The first match is on the command line, which the line unit reads whole.
+            val found = assertNotNull(document.findText("vesper"))
+            assertEquals("vesper", found.read())
+            found.expand(TextUnit.Line)
+            assertTrue(found.read().trimEnd().endsWith(">echo vesper"), found.read())
+            var same = false
+            assertEquals(HResult.OK, found.compare(found) { same = it })
+            assertTrue(same)
+            assertEquals(HResult.INVALID_ARG, found.compare(simple), "an element is no range")
+
+            root.close()
+            assertEquals(HResult.ELEMENT_NOT_AVAILABLE, simple.propertyResult(NAME), "the window let go")
+            listOf(found, document, text, simple, parent, right, left).forEach(::release)
+            root.release()
         }
     }
 }

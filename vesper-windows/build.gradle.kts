@@ -5,7 +5,8 @@ plugins {
 // The DirectWrite headers in Kotlin/Native's mingw sysroot are hand-written and do not compile as
 // C (a typo, and C++ overloads that collide as struct members). Zig ships mingw-w64's newer ones,
 // generated from IDL with a C vtable for every interface, so cinterop reads those five from Zig and
-// everything else from the sysroot. Only these are copied: Zig's windows.h would shadow the
+// everything else from the sysroot. The sysroot's UI Automation header stops after its first two
+// interfaces, so the provider interfaces come from Zig too. Only these are copied: Zig's windows.h would shadow the
 // sysroot's and split the Win32 types from the platform.windows library's.
 val zigHeaders = layout.buildDirectory.dir("zig-headers")
 val copyZigHeaders =
@@ -18,7 +19,7 @@ val copyZigHeaders =
                 path.replace("\\\\", "\\")
             }
         from(libDir.map { "$it/libc/include/any-windows-any" }) {
-            include("dcommon.h", "dwrite.h", "dwrite_1.h", "dwrite_2.h", "dwrite_3.h")
+            include("dcommon.h", "dwrite.h", "dwrite_1.h", "dwrite_2.h", "dwrite_3.h", "uiautomationcore.h", "uiautomationcoreapi.h")
         }
         into(zigHeaders)
     }
@@ -27,6 +28,9 @@ kotlin {
     // The input policy is common code, so every runner tests it; the Win32 code is Windows-only.
     mingwX64 {
         compilations.getByName("main").cinterops.create("directx") {
+            includeDirs(zigHeaders)
+        }
+        compilations.getByName("main").cinterops.create("uiautomation") {
             includeDirs(zigHeaders)
         }
         binaries.executable {
@@ -52,4 +56,7 @@ kotlin {
     }
 }
 
-tasks.matching { it.name == "cinteropDirectxMingwX64" }.configureEach { dependsOn(copyZigHeaders) }
+tasks
+    .matching {
+        it.name == "cinteropDirectxMingwX64" || it.name == "cinteropUiautomationMingwX64"
+    }.configureEach { dependsOn(copyZigHeaders) }

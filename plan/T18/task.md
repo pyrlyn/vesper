@@ -2,7 +2,7 @@
 status: in progress
 priority: P2
 complexity: 5
-readiness: 30%
+readiness: 45%
 agent: Claude Code / claude-opus-5-5
 ---
 
@@ -37,11 +37,13 @@ and back, so it is the text every slice reads.
    - the text attributes from the styles (colours as shown, font, weight, italic, hidden, line
      styles), get and find;
    - the geometry: a range's rectangles, the range under a point, the candidate window's box.
-3. **UI Automation provider.**
-   - A cinterop of `uiautomationcore.h`.
+3. **UI Automation provider** (done).
+   - A cinterop of `uiautomationcore.h`, from Zig's headers. The sysroot has no UIAutomationCore
+     import library, so its functions are looked up at run time.
    - COM objects written in Kotlin.
    - A root fragment for the window and one child per pane, answered from `WM_GETOBJECT`.
-   - `ITextProvider` and `ITextRangeProvider` over a snapshot.
+   - `ITextProvider` and `ITextRangeProvider` over a snapshot. Every attribute answers "not
+     supported" and `Select` is not implemented until slice 4.
 4. **UI Automation events and selection.**
    - The selection both ways and the attributes.
    - Focus changes.

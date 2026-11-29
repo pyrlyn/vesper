@@ -9,6 +9,8 @@ import kotlinx.cinterop.toKString
 import kotlinx.cinterop.toLong
 import platform.posix.getenv
 import platform.windows.AppendMenuW
+import platform.windows.COINIT_APARTMENTTHREADED
+import platform.windows.CoInitializeEx
 import platform.windows.GetSystemMenu
 import platform.windows.HWND
 import platform.windows.HWND__
@@ -26,6 +28,7 @@ import platform.windows.WM_APP
 import platform.windows.WM_CAPTURECHANGED
 import platform.windows.WM_ENTERSIZEMOVE
 import platform.windows.WM_EXITSIZEMOVE
+import platform.windows.WM_GETOBJECT
 import platform.windows.WM_LBUTTONDOWN
 import platform.windows.WM_LBUTTONUP
 import platform.windows.WM_MBUTTONDOWN
@@ -63,6 +66,7 @@ import vesper.host.zoomedSize
 import vesper.input.KeyEvent
 import vesper.pty.PtyException
 import vesper.session.Session
+import vesper.windows.uia.UiaRootObjectId
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.math.ceil
@@ -105,6 +109,7 @@ class App(
 ) : WindowListener,
     InputTarget,
     PaneWindow,
+    AutomationSource,
     AutoCloseable {
     // The window's handle once there is one, for the watcher's thread to post to; until then a
     // change is only missed, since the window applies the latest snapshot as it is made.
@@ -164,6 +169,10 @@ class App(
 
     // Null while CreateWindowExW sends its first messages, before the window is assigned.
     private var input: WindowInput? = null
+
+    /** The window in the automation tree, once a client has asked for it. */
+    internal var automation: RootProvider? = null
+        private set
 
     init {
         val (width, height) = window.clientSize
@@ -259,6 +268,33 @@ class App(
         }
         chain.present()
     }
+
+    override fun reply(
+        message: Int,
+        wParam: ULong,
+        lParam: Long,
+    ): Long? = if (message == WM_GETOBJECT) automationRoot(wParam, lParam) else super<WindowListener>.reply(message, wParam, lParam)
+
+    // Made at the first request; only the client area's own object is ours, the other ids (the
+    // caret's, the system menu's) and a system without UIAutomationCore keep the default answer.
+    private fun automationRoot(
+        wParam: ULong,
+        lParam: Long,
+    ): Long? {
+        if (lParam.toInt() != UiaRootObjectId || tabs.isEmpty()) return null
+        val root = automation ?: RootProvider(this, UiaCore.loaded ?: return null).also { automation = it }
+        return root.core.returnProvider(window.hwnd, wParam, lParam, root.pointer(simpleFace))
+    }
+
+    override fun automationPanes(): List<PaneElement> = paneElements(paneList.map { it.viewport }, panes?.tree?.focused ?: -1)
+
+    override fun snapshot(pane: Int): TextSnapshot? = paneList.firstOrNull { it.id == pane }?.snapshot()
+
+    override fun focusPane(pane: Int) {
+        if (paneList.any { it.id == pane }) focus(pane)
+    }
+
+    override val hasFocus: Boolean get() = windowFocused
 
     override fun message(
         message: Int,
@@ -358,6 +394,13 @@ class App(
     }
 
     override fun closed() {
+        automation?.let {
+            // Clients are told the window's elements are gone, and UI Automation lets go of the root.
+            it.core.returnProvider(window.hwnd, 0u, 0, null)
+            it.close()
+            it.release()
+        }
+        automation = null
         // The children end now; the GPU's objects go when the owner closes this.
         tabs.forEach { it.close() }
         pressed = null
@@ -684,6 +727,9 @@ private class AppWindows(
 /** Shows a window, runs the user's shell in it and every window's messages until the last closes; the process exits with their code. */
 fun run(): Int {
     enablePerMonitorDpi()
+    // A single-threaded apartment: UI Automation then calls the providers on this thread, where the
+    // panes live. A failure leaves accessibility without a provider and changes nothing else.
+    CoInitializeEx(null, COINIT_APARTMENTTHREADED)
     return Gpu.best().use { gpu ->
         AppWindows(gpu).use { windows ->
             windows.open()
