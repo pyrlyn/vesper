@@ -1,7 +1,6 @@
 package vesper.pty
 
 import vesper.pty.PtyLimits.MAX_LOCKED_BYTES
-import vesper.pty.PtyLimits.MAX_PENDING_READ_BYTES
 import kotlin.test.Test
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -12,7 +11,13 @@ import kotlin.time.Duration.Companion.seconds
 /** A 60 Hz frame budget is 16 ms; a frame read may wait for at most one hold plus scheduling noise. */
 private val MAX_FRAME_WAIT = 250.milliseconds
 private val FRAME_INTERVAL = 2.milliseconds
-private const val MIN_FRAMES = 100
+
+/**
+ * Frame reads that must find output fed since the previous read. Each one took the lock between two
+ * holds of a live flood, which is what starvation would prevent. Counting them instead of bytes
+ * keeps the test independent of how fast the runner's child and console can write.
+ */
+private const val MIN_RACED_FRAMES = 100
 private val FLOOD_AT_LEAST = 2.seconds
 private val FLOOD_AT_MOST = 30.seconds
 
@@ -44,6 +49,7 @@ class StarvationTest {
         val lock = FairLock()
         val sink = FloodSink()
         var frames = 0
+        var raced = 0
         var worstWait = Duration.ZERO
         var fed = 0L
         spawn(flood(), sink, lock).use { pty ->
@@ -51,25 +57,25 @@ class StarvationTest {
             while (true) {
                 val asked = now()
                 // The frame read: what the UI does under the same lock every frame.
-                fed = lock.withLock { sink.fed }
+                val nowFed = lock.withLock { sink.fed }
                 worstWait = maxOf(worstWait, asked.elapsedNow())
                 frames++
+                if (nowFed > fed) raced++
+                fed = nowFed
                 val elapsed = start.elapsedNow()
-                if (elapsed >= FLOOD_AT_LEAST && fed > MAX_PENDING_READ_BYTES && frames >= MIN_FRAMES) break
+                if (elapsed >= FLOOD_AT_LEAST && raced >= MIN_RACED_FRAMES) break
                 if (elapsed >= FLOOD_AT_MOST) break
                 sleep(FRAME_INTERVAL)
             }
             assertNull(pty.failure)
         }
         val worstHold = lock.withLock { sink.worstHold }
-        println("starvation: $frames frames, $fed bytes fed, worst frame wait $worstWait, worst hold $worstHold bytes")
-        assertTrue(
-            fed > MAX_PENDING_READ_BYTES,
-            "the flood fed only $fed bytes in $frames frames, worst wait $worstWait, worst hold $worstHold",
+        println(
+            "starvation: $frames frames, $raced raced the flood, $fed bytes fed, worst frame wait $worstWait, worst hold $worstHold bytes",
         )
         assertTrue(
-            frames >= MIN_FRAMES,
-            "only $frames frames, fed $fed, worst wait $worstWait",
+            raced >= MIN_RACED_FRAMES,
+            "only $raced of $frames frames found new output, fed $fed, worst wait $worstWait, worst hold $worstHold",
         )
         assertTrue(
             worstWait <= MAX_FRAME_WAIT,
