@@ -9,6 +9,9 @@ import kotlinx.cinterop.toKString
 import kotlinx.cinterop.toLong
 import platform.posix.getenv
 import platform.windows.AppendMenuW
+import platform.windows.COINIT_APARTMENTTHREADED
+import platform.windows.ClientToScreen
+import platform.windows.CoInitializeEx
 import platform.windows.GetSystemMenu
 import platform.windows.HWND
 import platform.windows.HWND__
@@ -24,8 +27,12 @@ import platform.windows.ScreenToClient
 import platform.windows.SetWindowTextW
 import platform.windows.WM_APP
 import platform.windows.WM_CAPTURECHANGED
+import platform.windows.WM_CHAR
 import platform.windows.WM_ENTERSIZEMOVE
 import platform.windows.WM_EXITSIZEMOVE
+import platform.windows.WM_GETOBJECT
+import platform.windows.WM_KEYDOWN
+import platform.windows.WM_KEYUP
 import platform.windows.WM_LBUTTONDOWN
 import platform.windows.WM_LBUTTONUP
 import platform.windows.WM_MBUTTONDOWN
@@ -33,10 +40,13 @@ import platform.windows.WM_MBUTTONUP
 import platform.windows.WM_MOUSEHWHEEL
 import platform.windows.WM_MOUSEMOVE
 import platform.windows.WM_MOUSEWHEEL
+import platform.windows.WM_MOVE
 import platform.windows.WM_RBUTTONDOWN
 import platform.windows.WM_RBUTTONUP
 import platform.windows.WM_SIZING
 import platform.windows.WM_SYSCOMMAND
+import platform.windows.WM_SYSKEYDOWN
+import platform.windows.WM_SYSKEYUP
 import platform.windows.WM_XBUTTONDOWN
 import platform.windows.WM_XBUTTONUP
 import vesper.config.Action
@@ -63,6 +73,9 @@ import vesper.host.zoomedSize
 import vesper.input.KeyEvent
 import vesper.pty.PtyException
 import vesper.session.Session
+import vesper.term.PreeditClause
+import vesper.term.TextCell
+import vesper.windows.uia.UiaRootObjectId
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.math.ceil
@@ -79,6 +92,9 @@ private const val SC_SETTINGS = 0x0010
 
 /** The window's title until the shell sets one, and again when it clears its own. */
 private const val TITLE = "Vesper"
+
+// A DIP is 1/96 inch and a point 1/72: UI Automation reports font sizes in points.
+private const val POINTS_PER_DIP = 72.0 / 96.0
 
 /** `%APPDATA%\vesper\config.toml`, or null when the environment has no APPDATA. */
 fun defaultConfigFile(): String? = defaultConfigPath(windows = true) { getenv(it)?.toKString() }
@@ -105,6 +121,7 @@ class App(
 ) : WindowListener,
     InputTarget,
     PaneWindow,
+    AutomationSource,
     AutoCloseable {
     // The window's handle once there is one, for the watcher's thread to post to; until then a
     // change is only missed, since the window applies the latest snapshot as it is made.
@@ -165,10 +182,50 @@ class App(
     // Null while CreateWindowExW sends its first messages, before the window is assigned.
     private var input: WindowInput? = null
 
+    // The input method's composition goes to the focused pane: shown there, and sent to its program once finished.
+    internal val inputMethod: TsfClient =
+        object : TsfClient {
+            override val hwnd: HWND get() = window.hwnd
+
+            override fun compositionBox(): PixelRect = onScreen(focusedPane?.compositionBox() ?: PixelRect(0.0, 0.0, 0.0, 0.0))
+
+            override fun viewport(): PixelRect {
+                val (width, height) = window.clientSize
+                return onScreen(PixelRect(0.0, 0.0, width.toDouble(), height.toDouble()))
+            }
+
+            // The pane that shows the composition, which keeps it until it is cleared even if the keys move on.
+            private var shown: TerminalPane? = null
+
+            override fun preedit(
+                text: String,
+                caret: Int,
+                clauses: List<PreeditClause>,
+            ) {
+                val pane = if (text.isEmpty()) null else focusedPane
+                if (shown !== pane) shown?.setPreedit("", 0, emptyList())
+                pane?.setPreedit(text, caret, clauses)
+                shown = pane
+            }
+
+            override fun commit(text: String) {
+                focusedPane?.session?.text(text)
+            }
+        }
+
+    /** Null when TSF cannot start: typing and dead keys still work, only composition does not. */
+    internal var tsf: TsfInput? = null
+        private set
+
+    /** The window in the automation tree, once a client has asked for it. */
+    internal var automation: RootProvider? = null
+        private set
+
     init {
         val (width, height) = window.clientSize
         chain = SwapChain.create(gpu, window.hwnd, width, height)
         input = WindowInput(window.hwnd, this)
+        tsf = TsfInput.start(inputMethod)
         selected = newTab().also { tabs += it }
         layout()
         if (live != null) {
@@ -235,6 +292,7 @@ class App(
     ) {
         chain?.resize(width, height)
         layout()
+        tsf?.layoutChanged()
         if (liveResize.held) invalidate() else fit()
     }
 
@@ -258,7 +316,46 @@ class App(
             renderer.render(chain.view, chain.width, chain.height, scale, strips + draws)
         }
         chain.present()
+        // Every change a client hears of (output, a selection, the keys moving) ends in a paint.
+        automation?.refresh()
     }
+
+    override fun reply(
+        message: Int,
+        wParam: ULong,
+        lParam: Long,
+    ): Long? = if (message == WM_GETOBJECT) automationRoot(wParam, lParam) else super<WindowListener>.reply(message, wParam, lParam)
+
+    // Made at the first request; only the client area's own object is ours, the other ids (the
+    // caret's, the system menu's) and a system without UIAutomationCore keep the default answer.
+    private fun automationRoot(
+        wParam: ULong,
+        lParam: Long,
+    ): Long? {
+        if (lParam.toInt() != UiaRootObjectId || tabs.isEmpty()) return null
+        val root = automation ?: RootProvider(this, UiaCore.loaded ?: return null).also { automation = it }
+        return root.core.returnProvider(window.hwnd, wParam, lParam, root.pointer(simpleFace))
+    }
+
+    override fun automationPanes(): List<PaneElement> = paneElements(paneList.map { it.viewport }, panes?.tree?.focused ?: -1)
+
+    override fun snapshot(pane: Int): TextSnapshot? =
+        paneList.firstOrNull { it.id == pane }?.snapshot(TextLook(palette, text.font.family, text.font.size * POINTS_PER_DIP))
+
+    override fun select(
+        pane: Int,
+        cells: Pair<TextCell, TextCell>?,
+    ) {
+        val target = paneList.firstOrNull { it.id == pane } ?: return
+        target.session?.selectCells(cells)
+        target.refresh()
+    }
+
+    override fun focusPane(pane: Int) {
+        if (paneList.any { it.id == pane }) focus(pane)
+    }
+
+    override val hasFocus: Boolean get() = windowFocused
 
     override fun message(
         message: Int,
@@ -292,6 +389,10 @@ class App(
                 if (liveResize.sizing()) allPanes.forEach { it.session?.pauseOutput() }
             }
 
+            WM_MOVE -> {
+                tsf?.layoutChanged()
+            }
+
             WM_EXITSIZEMOVE -> {
                 if (liveResize.exit()) {
                     fit()
@@ -300,11 +401,36 @@ class App(
             }
 
             else -> {
+                if (inputMethodTakes(message, wParam)) return true
                 return mouse(message, wParam, lParam) ?: input?.handle(message, wParam, lParam) ?: false
             }
         }
         return false
     }
+
+    /**
+     * Whether the input method takes [message]: its own keys, and the characters of an open composition,
+     * which belong to it. Any other key first sends a composition that has just finished.
+     */
+    private fun inputMethodTakes(
+        message: Int,
+        wParam: ULong,
+    ): Boolean {
+        val method = tsf ?: return false
+        return when (message) {
+            WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP -> method.intercept(wParam.toInt())
+            WM_CHAR -> method.composing
+            else -> false
+        }
+    }
+
+    // Client-area pixels to the screen's, which TSF places its windows in.
+    private fun onScreen(box: PixelRect): PixelRect =
+        memScoped {
+            val origin = alloc<POINT>()
+            ClientToScreen(window.hwnd, origin.ptr)
+            box.copy(x = box.x + origin.x, y = box.y + origin.y)
+        }
 
     /** Hands a mouse message to its pane; null when [message] is not the mouse's. */
     private fun mouse(
@@ -358,6 +484,16 @@ class App(
     }
 
     override fun closed() {
+        // TSF lets go of the window before it goes.
+        tsf?.close()
+        tsf = null
+        automation?.let {
+            // Clients are told the window's elements are gone, and UI Automation lets go of the root.
+            it.core.returnProvider(window.hwnd, 0u, 0, null)
+            it.close()
+            it.release()
+        }
+        automation = null
         // The children end now; the GPU's objects go when the owner closes this.
         tabs.forEach { it.close() }
         pressed = null
@@ -379,6 +515,7 @@ class App(
     override fun focusChanged(focused: Boolean) {
         windowFocused = focused
         focusedPane?.focusChanged(focused)
+        if (focused) tsf?.focus() else tsf?.unfocus()
     }
 
     override fun shortcut(event: KeyEvent): Boolean {
@@ -535,7 +672,9 @@ class App(
     }
 
     // The focused pane has just changed: it takes the keys if the window has them, and names the window and its tab.
+    // A composition belongs to the pane it was typed in, so one still open there ends.
     private fun focused() {
+        tsf?.unfocus()
         if (windowFocused) focusedPane?.focus(true)
         updateTitle()
         updateStrip()
@@ -629,6 +768,8 @@ class App(
     override fun close() {
         // Stopped first, so no change is posted to a window on its way out.
         live?.close()
+        tsf?.close()
+        tsf = null
         settingsDialog?.close()
         settingsDialog = null
         tabs.forEach { it.close() }
@@ -684,6 +825,9 @@ private class AppWindows(
 /** Shows a window, runs the user's shell in it and every window's messages until the last closes; the process exits with their code. */
 fun run(): Int {
     enablePerMonitorDpi()
+    // A single-threaded apartment: UI Automation then calls the providers on this thread, where the
+    // panes live. A failure leaves accessibility without a provider and changes nothing else.
+    CoInitializeEx(null, COINIT_APARTMENTTHREADED)
     return Gpu.best().use { gpu ->
         AppWindows(gpu).use { windows ->
             windows.open()

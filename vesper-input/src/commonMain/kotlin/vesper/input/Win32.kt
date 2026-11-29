@@ -141,6 +141,9 @@ private const val VK_PACKET = 0xE7
 private const val VK_SHIFT = 0x10
 private const val SCAN_RIGHT_SHIFT = 0x36
 
+/** The input method holds the key ([vk] is `VK_PROCESSKEY`): it says nothing to the terminal. */
+public fun isInputMethodKey(vk: Int): Boolean = vk == VK_PROCESSKEY
+
 /**
  * Every key but the main block's, by virtual key and extended bit, read off the table above so the
  * two directions cannot disagree. Of keys that share both, the last listed wins: Play Pause for the
@@ -185,7 +188,7 @@ public fun windowsKey(
     scan: Int,
     extended: Boolean,
 ): Key? {
-    if (vk == VK_PROCESSKEY || vk == VK_PACKET) return null
+    if (isInputMethodKey(vk) || vk == VK_PACKET) return null
     // Windows names Shift without a side; only the scan code gives it.
     if (vk == VK_SHIFT) return Key.Modifier(if (scan == SCAN_RIGHT_SHIFT) ModifierKey.RightShift else ModifierKey.LeftShift)
     byVirtualKey[vk to extended]?.let { return it }

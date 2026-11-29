@@ -1,5 +1,7 @@
 package vesper.windows
 
+import vesper.term.TextRange
+
 /** The lines of the new text that differ from the old one, both inclusive. */
 data class TextChange(
     val firstLine: Int,
@@ -55,5 +57,32 @@ class TextChangeTracker {
         }
         val next = read()
         return TextChange.between(last, next).also { last = next }
+    }
+}
+
+/**
+ * Decides when a pane's selection, or with none its caret, moved in a way a UI Automation client
+ * must hear of. Like [TextChangeTracker] it reads nothing while nobody listens.
+ */
+class SelectionTracker {
+    private var last: TextRange? = null
+
+    /**
+     * Whether the range [read] gives differs from the previous call's. The first call after a
+     * stretch with no listener only takes the baseline: a client that just started listening asks
+     * for the selection itself.
+     */
+    fun observe(
+        listening: Boolean,
+        read: () -> TextRange,
+    ): Boolean {
+        if (!listening) {
+            last = null
+            return false
+        }
+        val next = read()
+        val moved = last != null && last != next
+        last = next
+        return moved
     }
 }

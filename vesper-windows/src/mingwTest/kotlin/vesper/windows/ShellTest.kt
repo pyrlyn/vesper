@@ -1,18 +1,27 @@
 package vesper.windows
 
+import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.UShortVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.invoke
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKStringFromUtf16
 import kotlinx.cinterop.toLong
+import platform.windows.COINIT_APARTMENTTHREADED
+import platform.windows.ClientToScreen
+import platform.windows.CoInitializeEx
+import platform.windows.CoUninitialize
 import platform.windows.GetWindowRect
 import platform.windows.GetWindowTextW
 import platform.windows.IsWindow
 import platform.windows.MK_LBUTTON
 import platform.windows.MapVirtualKeyW
+import platform.windows.POINT
 import platform.windows.RECT
 import platform.windows.SendMessageW
 import platform.windows.Sleep
@@ -21,14 +30,25 @@ import platform.windows.WM_CHAR
 import platform.windows.WM_DPICHANGED
 import platform.windows.WM_ENTERSIZEMOVE
 import platform.windows.WM_EXITSIZEMOVE
+import platform.windows.WM_GETOBJECT
 import platform.windows.WM_KEYDOWN
 import platform.windows.WM_KEYUP
 import platform.windows.WM_LBUTTONDOWN
 import platform.windows.WM_LBUTTONUP
+import platform.windows.WM_MOVE
 import platform.windows.WM_SIZING
 import vesper.config.Action
+import vesper.term.PreeditClause
+import vesper.term.PreeditKind
+import vesper.windows.tsf.ITfContextOwnerCompositionSink
+import vesper.windows.uia.NavigateDirection_FirstChild
+import vesper.windows.uia.NavigateDirection_NextSibling
+import vesper.windows.uia.NavigateDirection_Parent
+import vesper.windows.uia.UiaRootObjectId
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -298,6 +318,124 @@ class ShellTest {
             assertNull(exiting.session)
             app.perform(Action.ClosePane)
             assertSame(app, closed)
+        }
+    }
+
+    @Test
+    fun aScreenReaderFindsEveryPaneAndReadsItsText() {
+        withShell { app ->
+            app.command("echo vesper")
+            app.waitFor("no echo") { screen -> screen.lines().any { it.trimEnd() == "vesper" } }
+            app.perform(Action.SplitRight)
+            app.waitFor("no prompt in the new pane") { it.contains(">") }
+            // What UI Automation does with a request it did not send is its own business; the window makes its root.
+            SendMessageW(app.window.hwnd, WM_GETOBJECT.convert(), 0u, UiaRootObjectId.toLong())
+            assertNotNull(app.automation, "no root object")
+
+            val root = RootProvider(app, assertNotNull(UiaCore.loaded))
+            val left = assertNotNull(root.pointer(fragmentFace).navigate(NavigateDirection_FirstChild))
+            val right = assertNotNull(left.navigate(NavigateDirection_NextSibling))
+            assertNull(right.navigate(NavigateDirection_NextSibling), "two panes")
+            val parent = assertNotNull(right.navigate(NavigateDirection_Parent))
+            assertEquals(root.pointer(fragmentFace), parent)
+            val simple = left.ask(simpleFace)
+            assertEquals("Terminal, pane 1", simple.property(NAME))
+            assertEquals(DOCUMENT_CONTROL, simple.property(CONTROL_TYPE))
+
+            val text = assertNotNull(simple.pattern(TEXT_PATTERN))
+            val document = text.documentRange()
+            assertTrue(document.read().lines().any { it.trimEnd() == "vesper" }, document.read())
+            // The first match is on the command line, which the line unit reads whole.
+            val found = assertNotNull(document.findText("vesper"))
+            assertEquals("vesper", found.read())
+            found.expand(TextUnit.Line)
+            assertTrue(found.read().trimEnd().endsWith(">echo vesper"), found.read())
+            var same = false
+            assertEquals(HResult.OK, found.compare(found) { same = it })
+            assertTrue(same)
+            assertEquals(HResult.INVALID_ARG, found.compare(simple), "an element is no range")
+
+            // Selecting a range goes through the terminal and comes back as the pane's selection.
+            val word = assertNotNull(document.findText("vesper"))
+            word.select()
+            assertEquals("vesper", text.selectionText())
+            assertEquals(app.text.font.family, word.attribute(AttributeId.FONT_NAME))
+            assertEquals(false, word.attribute(AttributeId.IS_ITALIC))
+            assertEquals(root.core.notSupported, word.attribute(AttributeId.IS_READ_ONLY + 1), "an attribute the terminal does not report")
+            val plain = assertNotNull(document.findAttribute(AttributeId.IS_ITALIC, false), "upright text")
+            assertNull(document.findAttribute(AttributeId.IS_ITALIC, true), "nothing is italic")
+            // A paint raises the events; with no client listening nothing is read, and nothing fails.
+            root.refresh()
+
+            root.close()
+            assertEquals(HResult.ELEMENT_NOT_AVAILABLE, simple.propertyResult(NAME), "the window let go")
+            listOf(plain, word, found, document, text, simple, parent, right, left).forEach(::release)
+            root.release()
+        }
+    }
+
+    @Test
+    fun aCompositionShowsInTheFocusedPaneAndItsTextGoesToTheShell() {
+        withShell { app ->
+            val first = assertNotNull(app.focusedPane)
+            app.inputMethod.preedit("日本", 1, listOf(PreeditClause(0, 1, PreeditKind.Target)))
+            assertEquals(4, assertNotNull(first.frame.preedit, "no preedit in the pane").cols, "two wide characters")
+
+            val inPane = first.compositionBox()
+            assertEquals(4 * app.cell.width * app.scale, inPane.width, 0.5, "the candidate box spans the composition")
+            memScoped {
+                val origin = alloc<POINT>()
+                ClientToScreen(app.window.hwnd, origin.ptr)
+                assertEquals(inPane.copy(x = inPane.x + origin.x, y = inPane.y + origin.y), app.inputMethod.compositionBox(), "on screen")
+            }
+            val dpi = (app.scale * 96).roundToInt()
+            app.dpiChanged(dpi * 2)
+            assertEquals(inPane.width * 2, first.compositionBox().width, 0.5, "the box follows the DPI")
+            app.dpiChanged(dpi)
+
+            app.perform(Action.SplitRight)
+            app.waitFor("no prompt in the new pane") { it.contains(">") }
+            val second = assertNotNull(app.focusedPane)
+            app.inputMethod.preedit("か", 1, emptyList())
+            assertNull(first.frame.preedit, "the text leaves the pane that showed it")
+            assertNotNull(second.frame.preedit, "for the one with the keys")
+            app.inputMethod.preedit("", 0, emptyList())
+            assertNull(second.frame.preedit)
+
+            app.inputMethod.commit("echo composed")
+            app.press(VK_RETURN, '\r')
+            app.waitFor("the finished text did not reach the shell") { screen -> screen.lines().any { it.trimEnd() == "composed" } }
+        }
+    }
+
+    @Test
+    fun withComTheWindowRunsTsfAndMovingTheKeysEndsAComposition() {
+        // The window's thread is a single-threaded apartment in the app; here the test makes it one.
+        CoInitializeEx(null, COINIT_APARTMENTTHREADED.convert())
+        try {
+            withShell { app ->
+                val tsf = assertNotNull(app.tsf, "TSF did not start")
+                app.focusChanged(true)
+                val first = assertNotNull(app.focusedPane)
+                val sink = tsf.pointer(compositionFace).reinterpret<ITfContextOwnerCompositionSink>()
+                memScoped {
+                    sink.pointed.lpVtbl!!
+                        .pointed.OnStartComposition!!(sink, null, alloc<IntVar>().ptr)
+                }
+                app.inputMethod.preedit("かな", 2, emptyList())
+                assertNotNull(first.frame.preedit)
+                // The input method hears that the text moved; a move of the window says so too.
+                tsf.layoutChanged()
+                SendMessageW(app.window.hwnd, WM_MOVE.convert(), 0u, 0)
+
+                app.perform(Action.SplitRight)
+                app.waitFor("no prompt in the new pane") { it.contains(">") }
+                assertFalse(tsf.composing, "the composition ended with the keys")
+                assertNull(first.frame.preedit, "and its text left the pane it was in")
+                app.focusChanged(false)
+            }
+        } finally {
+            CoUninitialize()
         }
     }
 }

@@ -1,0 +1,10 @@
+# The UI Automation provider interfaces and types, which the platform.windows bindings leave out.
+# Both headers come from Zig (see build.gradle.kts). Only the vtable layouts and types are used:
+# Kotlin/Native's mingw sysroot has no UIAutomationCore import library, so the few functions are
+# looked up in the DLL at run time.
+package = vesper.windows.uia
+headers = uiautomationcore.h uiautomationcoreapi.h
+headerFilter = uiautomationcore.h uiautomationcoreapi.h
+compilerOpts = -D_WIN32_WINNT=0x0A00 -DWINE_NO_UNICODE_MACROS
+# The SAFEARRAY, BSTR and COM apartment calls are declared by platform.windows but not linked by it.
+linkerOpts = -loleaut32 -lole32

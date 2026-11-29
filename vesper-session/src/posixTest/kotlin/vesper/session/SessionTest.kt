@@ -87,6 +87,11 @@ class SessionTest {
             assertEquals(listOf(TextRange(6, 11)), text.selected)
             session.selectClear()
             assertEquals(emptyList(), session.viewportText().selected)
+            // A screen reader's range: "llo w" as cells, then a range with no character.
+            session.selectCells(text.cellsFor(TextRange(2, 7)))
+            assertEquals(listOf(TextRange(2, 7)), session.viewportText().selected)
+            session.selectCells(null)
+            assertEquals(emptyList(), session.viewportText().selected)
         }
     }
 

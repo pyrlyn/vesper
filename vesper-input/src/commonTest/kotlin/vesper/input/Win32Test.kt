@@ -2,6 +2,8 @@ package vesper.input
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class Win32Test {
     private fun enc(event: KeyEvent) = bytesOf { encodeWin32(event, it) }
@@ -126,6 +128,9 @@ class Win32Test {
         assertEquals(Key.Media(MediaKey.PlayPause), windowsKey(0xB3, 0x22, true))
         assertEquals(null, windowsKey(0xE5, 0x1E, false), "an input method's key")
         assertEquals(null, windowsKey(0xE7, 0, false), "a SendInput character")
+        assertTrue(isInputMethodKey(0xE5))
+        assertFalse(isInputMethodKey(0xE7), "VK_PACKET is typed text, not a held key")
+        assertFalse(isInputMethodKey(0x0D))
         assertEquals(null, windowsKey(0xE2, 0x56, false), "the ISO key")
         assertEquals(null, windowsKey(0x41, 0x1E, true))
     }
