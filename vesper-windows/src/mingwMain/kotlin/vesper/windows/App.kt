@@ -40,6 +40,7 @@ import platform.windows.WM_MBUTTONUP
 import platform.windows.WM_MOUSEHWHEEL
 import platform.windows.WM_MOUSEMOVE
 import platform.windows.WM_MOUSEWHEEL
+import platform.windows.WM_MOVE
 import platform.windows.WM_RBUTTONDOWN
 import platform.windows.WM_RBUTTONUP
 import platform.windows.WM_SIZING
@@ -182,7 +183,7 @@ class App(
     private var input: WindowInput? = null
 
     // The input method's composition goes to the focused pane: shown there, and sent to its program once finished.
-    private val inputMethod =
+    internal val inputMethod: TsfClient =
         object : TsfClient {
             override val hwnd: HWND get() = window.hwnd
 
@@ -193,12 +194,18 @@ class App(
                 return onScreen(PixelRect(0.0, 0.0, width.toDouble(), height.toDouble()))
             }
 
+            // The pane that shows the composition, which keeps it until it is cleared even if the keys move on.
+            private var shown: TerminalPane? = null
+
             override fun preedit(
                 text: String,
                 caret: Int,
                 clauses: List<PreeditClause>,
             ) {
-                focusedPane?.setPreedit(text, caret, clauses)
+                val pane = if (text.isEmpty()) null else focusedPane
+                if (shown !== pane) shown?.setPreedit("", 0, emptyList())
+                pane?.setPreedit(text, caret, clauses)
+                shown = pane
             }
 
             override fun commit(text: String) {
@@ -206,8 +213,9 @@ class App(
             }
         }
 
-    // Null when TSF cannot start: typing and dead keys still work, only composition does not.
-    private var tsf: TsfInput? = null
+    /** Null when TSF cannot start: typing and dead keys still work, only composition does not. */
+    internal var tsf: TsfInput? = null
+        private set
 
     /** The window in the automation tree, once a client has asked for it. */
     internal var automation: RootProvider? = null
@@ -284,6 +292,7 @@ class App(
     ) {
         chain?.resize(width, height)
         layout()
+        tsf?.layoutChanged()
         if (liveResize.held) invalidate() else fit()
     }
 
@@ -378,6 +387,10 @@ class App(
 
             WM_SIZING -> {
                 if (liveResize.sizing()) allPanes.forEach { it.session?.pauseOutput() }
+            }
+
+            WM_MOVE -> {
+                tsf?.layoutChanged()
             }
 
             WM_EXITSIZEMOVE -> {
@@ -659,7 +672,9 @@ class App(
     }
 
     // The focused pane has just changed: it takes the keys if the window has them, and names the window and its tab.
+    // A composition belongs to the pane it was typed in, so one still open there ends.
     private fun focused() {
+        tsf?.unfocus()
         if (windowFocused) focusedPane?.focus(true)
         updateTitle()
         updateStrip()

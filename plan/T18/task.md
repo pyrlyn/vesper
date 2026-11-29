@@ -2,7 +2,7 @@
 status: in progress
 priority: P2
 complexity: 5
-readiness: 75%
+readiness: 90%
 agent: Claude Code / claude-opus-5-5
 ---
 
@@ -95,12 +95,24 @@ and back, so it is the text every slice reads.
      - `GetTextExt` answers the pane's composition box on screen.
    - Check: common tests, plus a Windows test that starts TSF and calls the owner and sinks
      through their vtables.
-6. **TSF candidate window and finish.**
+6. **TSF candidate window and finish** (done).
    - The candidate window at the composition or the cursor. `GetTextExt` already answers the
      composition box on screen (slice 5); what is left is checking it with a real IME and
      moving it when the pane scrolls or the window moves.
    - Focus and DPI changes.
    - Host tests.
+
+   Plan:
+   - `TsfInput.layoutChanged()` tells TSF through `ITfContextOwnerServices::OnLayoutChange`
+     that the text moved, so the input method asks `GetTextExt` again. The window calls it when
+     it is resized (which a DPI change ends with) or moved, and only while a composition is open.
+   - A composition belongs to the pane it was typed in. When the keys move to another pane or
+     tab, the window ends it, and the text leaves the pane that showed it, not the new one.
+   - Host tests in `ShellTest`: a preedit and its commit through the window's TSF client reach
+     the focused pane and its shell; the candidate box is the pane's on screen and follows the
+     DPI; with COM up the window starts TSF, and moving the focus ends an open composition.
+   - Left for a human on Windows: a real IME's candidate window, Narrator and Accessibility
+     Insights; the acceptance boxes stay open until then.
 
 Each slice runs the gate and the Linux tests in Colima. A real IME, Narrator and Accessibility
 Insights need a human on Windows.

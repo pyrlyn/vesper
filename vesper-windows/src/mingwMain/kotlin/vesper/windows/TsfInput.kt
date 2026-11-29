@@ -36,6 +36,7 @@ import vesper.windows.tsf.ITfCategoryMgr
 import vesper.windows.tsf.ITfContext
 import vesper.windows.tsf.ITfContextOwnerCompositionServices
 import vesper.windows.tsf.ITfContextOwnerCompositionSinkVtbl
+import vesper.windows.tsf.ITfContextOwnerServices
 import vesper.windows.tsf.ITfDisplayAttributeInfo
 import vesper.windows.tsf.ITfDisplayAttributeMgr
 import vesper.windows.tsf.ITfDocumentMgr
@@ -176,15 +177,31 @@ internal class TsfInput private constructor(
         if (!tracker.active && !tracker.pending) return
         tracker.reset()
         client.preedit("", 0, emptyList())
+        ask<ITfContextOwnerCompositionServices>(compositionServicesId) { it.v.TerminateComposition!!(it, null) }
+    }
+
+    /** The text moved on screen: the input method asks for the composition box again and moves its candidate window. */
+    fun layoutChanged() {
+        if (tracker.active) ask<ITfContextOwnerServices>(ownerServicesId) { it.v.OnLayoutChange!!(it) }
+    }
+
+    // Calls [call] with another of the context's interfaces; nothing when it has none.
+    private inline fun <reified T : CPointed> ask(
+        id: CPointer<_GUID>,
+        call: (CPointer<T>) -> Unit,
+    ) {
         val made = context ?: return
-        val services =
+        val asked =
             try {
-                query<ITfContextOwnerCompositionServices>(made, servicesId, "ITfContext::QueryInterface(services)")
+                query<T>(made, id, "ITfContext::QueryInterface")
             } catch (_: ComException) {
                 return
             }
-        services.v.TerminateComposition!!(services, null)
-        release(services)
+        try {
+            call(asked)
+        } finally {
+            release(asked)
+        }
     }
 
     /**
@@ -472,7 +489,8 @@ private val threadManagerExId = interfaceId(0x3e90ade3u, 0x7594u, 0x4cb0u, 0xbb5
 private val categoryManagerId = interfaceId(0xc3acefb5u, 0xf69du, 0x4905u, 0x938ffcadcf4be830uL)
 private val displayManagerId = interfaceId(0x8ded7393u, 0x5db1u, 0x475cu, 0x9e71a39111b0ff67uL)
 private val sourceId = interfaceId(0x4ea48a35u, 0x60aeu, 0x446fu, 0x8fd6e6a8d82459f7uL)
-private val servicesId = interfaceId(0x86462810u, 0x593bu, 0x4916u, 0x976419c08e9ce110uL)
+private val compositionServicesId = interfaceId(0x86462810u, 0x593bu, 0x4916u, 0x976419c08e9ce110uL)
+private val ownerServicesId = interfaceId(0xb23eb630u, 0x3e1cu, 0x11d3u, 0xa7450050040ab407uL)
 private val composingProperty = interfaceId(0xe12ac060u, 0xaf15u, 0x11d2u, 0xafc500105a2799b5uL)
 private val attributeProperty = interfaceId(0x34b45670u, 0x7526u, 0x11d2u, 0xa14700105a2799b5uL)
 
@@ -633,3 +651,4 @@ private val CPointer<ITfCategoryMgr>.v get() = pointed.lpVtbl!!.pointed
 private val CPointer<ITfDisplayAttributeMgr>.v get() = pointed.lpVtbl!!.pointed
 private val CPointer<ITfDisplayAttributeInfo>.v get() = pointed.lpVtbl!!.pointed
 private val CPointer<ITfContextOwnerCompositionServices>.v get() = pointed.lpVtbl!!.pointed
+private val CPointer<ITfContextOwnerServices>.v get() = pointed.lpVtbl!!.pointed
