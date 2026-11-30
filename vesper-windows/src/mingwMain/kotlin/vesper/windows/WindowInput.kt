@@ -33,6 +33,9 @@ import platform.windows.WM_SYSKEYDOWN
 import platform.windows.WM_SYSKEYUP
 import platform.windows.WM_XBUTTONDOWN
 import platform.windows.WM_XBUTTONUP
+import vesper.grid.LinkId
+import vesper.host.LinkGesture
+import vesper.host.LinkTarget
 import vesper.input.Key
 import vesper.input.KeyAction
 import vesper.input.KeyEvent
@@ -69,10 +72,13 @@ interface InputTarget {
     /** The rows on screen, which a page of wheel scrolling moves. */
     val pageRows: Int
 
-    /** The view scrolled through the history; the frame needs reading again. */
-    fun scrolled()
+    /** The view moved through the history or its link hover changed; the frame needs reading again. */
+    fun frameChanged()
 
     fun focusChanged(focused: Boolean)
+
+    /** Whether the window has the keys; without them the keys' state this thread sees is stale. */
+    val hasFocus: Boolean
 
     /** Runs what [event] is bound to, if anything: true when the host took the key from the program. */
     fun shortcut(event: KeyEvent): Boolean
@@ -92,9 +98,16 @@ internal class WindowInput(
     private val pointer = Pointer()
     private val vertical = Wheel()
     private val horizontal = Wheel()
+    private val links = LinkGesture()
 
-    /** Whether a button is still down, so the mouse stays with this input's pane. */
-    val anyHeld: Boolean get() = pointer.anyHeld
+    // The pointer's client point while it is over this pane, which the hover follows when the keys or the output change.
+    private var over: Pair<Int, Int>? = null
+
+    /** Where a link that may open goes; tests catch it here. */
+    internal var launch: (LinkTarget) -> Unit = ::openLink
+
+    /** Whether a button is still down, a link's included, so the mouse stays with this input's pane. */
+    val anyHeld: Boolean get() = pointer.anyHeld || links.clicking
 
     // Whether the last whole wheel step went to the program, for the fractions in between.
     private var wheelTaken = false
@@ -124,8 +137,17 @@ internal class WindowInput(
                 focus(session, message == WM_SETFOCUS)
             }
 
-            WM_LBUTTONDOWN, WM_LBUTTONUP -> {
-                button(session, MouseButton.Left, message == WM_LBUTTONDOWN, lParam)
+            WM_LBUTTONDOWN -> {
+                if (!openLink(session, lParam)) button(session, MouseButton.Left, true, lParam)
+            }
+
+            // A link press's release goes nowhere: the program never saw the press.
+            WM_LBUTTONUP -> {
+                if (!links.release()) {
+                    button(session, MouseButton.Left, false, lParam)
+                } else if (!pointer.anyHeld) {
+                    ReleaseCapture()
+                }
             }
 
             WM_RBUTTONDOWN, WM_RBUTTONUP -> {
@@ -142,8 +164,10 @@ internal class WindowInput(
             }
 
             WM_MOUSEMOVE -> {
-                val at = place(lParam)
-                pointer.move(held(), at.col, at.row, at.xPx, at.yPx)?.let(session::mouse)
+                if (!links.clicking) {
+                    val at = place(lParam)
+                    pointer.move(held(), at.col, at.row, at.xPx, at.yPx)?.let(session::mouse)
+                }
             }
 
             WM_MOUSEWHEEL, WM_MOUSEHWHEEL -> {
@@ -152,6 +176,7 @@ internal class WindowInput(
 
             // Released elsewhere or taken by another window: the buttons still held never come up here.
             WM_CAPTURECHANGED -> {
+                links.release()
                 pointer.lose(held()).forEach { session.mouse(it) }
             }
 
@@ -231,7 +256,55 @@ internal class WindowInput(
         val rows = wheel.rows(delta, wheelLines(), target.pageRows)
         if (rows == 0) return
         session.scrollDisplay(rows)
-        target.scrolled()
+        target.frameChanged()
+    }
+
+    /** The pointer is at client point [point] over this pane, or off it for null; the link hover follows it. */
+    fun pointerOver(point: Pair<Int, Int>?) {
+        over = point
+        hoverLink()
+    }
+
+    /** Points the hover again after the keys, the window's focus or the pointer changed, and redraws when it was told. */
+    fun hoverLink() {
+        if (followLink()) target.frameChanged()
+    }
+
+    /**
+     * Points the session's hover at the link under the pointer while Ctrl is held in a focused window,
+     * else at none; true when the session was told, and the frame needs reading again.
+     */
+    fun followLink(): Boolean {
+        val session = target.session ?: return false
+        val point = over
+        val under = if (point != null && target.hasFocus && Modifiers.CTRL in held()) linkAt(session, point.first, point.second) else null
+        if (!links.hover(under)) return false
+        session.hoverLink(under)
+        return true
+    }
+
+    /** Opens the link under a Ctrl+press; true when the press landed on one, and nothing else may have it. */
+    private fun openLink(
+        session: Session,
+        lParam: Long,
+    ): Boolean {
+        if (Modifiers.CTRL !in held()) return false
+        val id = linkAt(session, loWord(lParam).toShort().toInt(), hiWord(lParam).toShort().toInt()) ?: return false
+        links.press()
+        // Before the launch, which may hand the foreground to a browser: a lost capture ends the press there.
+        SetCapture(hwnd)
+        // A link that may not open still takes the press: Ctrl+click on a link is never meant for the program.
+        session.linkUri(id)?.let { LinkTarget.of(it, computerName) }?.let(launch)
+        return true
+    }
+
+    private fun linkAt(
+        session: Session,
+        x: Int,
+        y: Int,
+    ): LinkId? {
+        val at = target.place(x, y)
+        return session.linkAt(at.row, at.col)
     }
 
     private fun place(lParam: Long): Place = target.place(loWord(lParam).toShort().toInt(), hiWord(lParam).toShort().toInt())

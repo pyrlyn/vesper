@@ -42,6 +42,9 @@ interface PaneWindow {
     /** Runs the window's binding for [event], if it has one. */
     fun shortcut(event: KeyEvent): Boolean
 
+    /** Whether the window has the keyboard focus. */
+    val hasFocus: Boolean
+
     fun invalidate()
 
     /** [pane]'s program named the window, or cleared its name. */
@@ -67,7 +70,6 @@ class TerminalPane(
 
     // The cell's size in physical pixels last told to the session, which a DPI change alters on its own.
     private var cellPixels = 0 to 0
-    private val computerName = getenv("COMPUTERNAME")?.toKString().orEmpty()
 
     /** The pane's part of the client area in physical pixels; the window lays it out. */
     var viewport = PaneViewport(id, 0, 0, 0, 0)
@@ -163,7 +165,9 @@ class TerminalPane(
 
     override val pageRows: Int get() = grid.rows
 
-    override fun scrolled() = refresh()
+    override fun frameChanged() = refresh()
+
+    override val hasFocus: Boolean get() = window.hasFocus
 
     override fun focusChanged(focused: Boolean) {
         this.focused = focused
@@ -181,6 +185,8 @@ class TerminalPane(
     /** Reads the new frame and the events since the last look; the window hears when the program is gone. */
     fun refresh() {
         val current = session ?: return
+        // Output can move a link under a still pointer.
+        input.followLink()
         if (current.update(frame)) {
             sources.absorb(frame.damage, frame.rows)
             window.invalidate()

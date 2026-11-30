@@ -2,7 +2,7 @@
 status: in progress
 priority: P2
 complexity: 4
-readiness: 75%
+readiness: 90%
 agent: Claude Code / claude-opus-5-5
 ---
 
@@ -52,8 +52,11 @@ The core already numbers OSC 8 links and keeps each row's link spans (`Links.kt`
    - The state both hosts share (what the session was last told, whether a press is a link
      press) is `vesper-host` `LinkGesture`, which Windows reuses.
    - Check: host tests for the hover, the click and the release that is not leaked.
-4. **Windows gestures.** The same with Ctrl. URIs open through `ShellExecuteW`, a directory
-   in Explorer, and a file is selected with `SHOpenFolderAndSelectItems`.
-   - Check: `ShellTest` for the hover, the click and the release that is not leaked.
+4. **Windows gestures** (done). The same with Ctrl. URIs open through `ShellExecuteW`, a directory
+   is explored in Explorer, and a file is selected with `SHOpenFolderAndSelectItems`.
+   - The window tracks the pane under the pointer (`WM_MOUSELEAVE` through `TrackMouseEvent`),
+     so only that pane underlines; Ctrl going up or down and the window's focus re-point it.
+   - Check: `ShellTest` for the hover, the click and the release that is not leaked. It runs on
+     the Windows CI only; T31 closes once it passes there.
 
 Each slice runs the gate and the Linux tests in Colima.
