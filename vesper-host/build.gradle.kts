@@ -11,6 +11,8 @@ kotlin {
             // Settings are the config's types, so both hosts map them the same way.
             api(projects.vesperConfig)
             implementation(projects.vesperUnicode)
+            // Whether a linked path is a directory, a file or missing.
+            implementation(libs.okio)
         }
     }
 }
