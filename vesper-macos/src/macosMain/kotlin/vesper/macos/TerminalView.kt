@@ -13,6 +13,7 @@ import platform.AppKit.NSAccessibilityTextAreaRole
 import platform.AppKit.NSAccessibilityValueChangedNotification
 import platform.AppKit.NSBeep
 import platform.AppKit.NSEvent
+import platform.AppKit.NSEventModifierFlagCommand
 import platform.AppKit.NSEventModifierFlagOption
 import platform.AppKit.NSEventModifierFlagShift
 import platform.AppKit.NSFont
@@ -27,6 +28,7 @@ import platform.AppKit.NSTextInputClientProtocol
 import platform.AppKit.NSTrackingActiveInKeyWindow
 import platform.AppKit.NSTrackingArea
 import platform.AppKit.NSTrackingInVisibleRect
+import platform.AppKit.NSTrackingMouseEnteredAndExited
 import platform.AppKit.NSTrackingMouseMoved
 import platform.AppKit.NSUnderlineStyleAttributeName
 import platform.AppKit.NSView
@@ -51,6 +53,7 @@ import platform.CoreGraphics.CGSize
 import platform.Foundation.NSAttributedString
 import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSNotFound
+import platform.Foundation.NSPointInRect
 import platform.Foundation.NSRange
 import platform.Foundation.NSRangePointer
 import platform.Foundation.NSSelectorFromString
@@ -68,6 +71,7 @@ import vesper.config.Action
 import vesper.config.Font
 import vesper.config.Settings
 import vesper.grid.Attrs
+import vesper.grid.LinkId
 import vesper.grid.Style
 import vesper.grid.Underline
 import vesper.host.Bitmap
@@ -77,6 +81,8 @@ import vesper.host.Cells
 import vesper.host.FindEffect
 import vesper.host.FindState
 import vesper.host.KeyBindings
+import vesper.host.LinkGesture
+import vesper.host.LinkTarget
 import vesper.host.PADDING
 import vesper.host.Palette
 import vesper.host.RowSources
@@ -139,7 +145,10 @@ internal class TerminalView(
     private var session: Session? = null
     private var grid = Cells(0, 0)
     private var focused = false
-    private var lastMotion: Cells? = null
+
+    /** The cell of the last mouse event the view offered the program, moves included. */
+    internal var lastMotion: Cells? = null
+        private set
     private var scrollLines = 0.0
 
     /** Null without a Metal device (a VM, a CI runner): the view then draws with CoreText. */
@@ -276,7 +285,8 @@ internal class TerminalView(
         val started = Session.spawn(options, scrollback) { dispatch_async(dispatch_get_main_queue()) { refresh() } }
         session = started
         started.resize(grid.cols, grid.rows, (text.cell.width * scale).toInt(), (text.cell.height * scale).toInt())
-        addTrackingArea(NSTrackingArea(bounds, NSTrackingMouseMoved or NSTrackingActiveInKeyWindow or NSTrackingInVisibleRect, this, null))
+        val tracking = NSTrackingMouseMoved or NSTrackingMouseEnteredAndExited or NSTrackingActiveInKeyWindow or NSTrackingInVisibleRect
+        addTrackingArea(NSTrackingArea(bounds, tracking, this, null))
     }
 
     fun stop() {
@@ -289,13 +299,10 @@ internal class TerminalView(
     /** Reads the new frame and the events since the last look; runs on the main queue. */
     fun refresh() {
         val current = session ?: return
-        if (current.update(screen)) {
-            sources.absorb(screen.damage, screen.rows)
-            probe?.let { renderer?.onNextFrame = it }
-            probe = null
-            redraw()
-            screenChanged()
-        }
+        // Output and scrolling move the text under a still pointer, and the link with it.
+        val flags = NSEvent.modifierFlags
+        if (links.hovered != null || flags and NSEventModifierFlagCommand != 0uL) followLink(pointerInView(), flags)
+        updateFrame(current)
         while (true) {
             when (val event = current.pollEvent() ?: break) {
                 Event.Bell -> NSBeep()
@@ -311,6 +318,15 @@ internal class TerminalView(
             }
         }
         if (current.exitStatus != null || current.failure != null) onExit()
+    }
+
+    private fun updateFrame(current: Session) {
+        if (!current.update(screen)) return
+        sources.absorb(screen.damage, screen.rows)
+        probe?.let { renderer?.onNextFrame = it }
+        probe = null
+        redraw()
+        screenChanged()
     }
 
     private fun writeClipboard(string: String) {
@@ -336,6 +352,7 @@ internal class TerminalView(
 
     private fun focusChanged(now: Boolean) {
         focused = now
+        if (!now) hoverLink(null, 0u)
         session?.focus(now)
         redraw()
     }
@@ -754,11 +771,13 @@ internal class TerminalView(
     private var selectionDrag: SelectionDrag? = null
 
     override fun mouseDown(event: NSEvent) {
+        if (openLink(event)) return
         if (event.modifierFlags and NSEventModifierFlagShift == 0uL && mouse(event, MouseAction.Press, MouseButton.Left)) return
         selectionPress(event)
     }
 
     override fun mouseUp(event: NSEvent) {
+        if (links.release()) return
         if (selectionDrag == null) {
             mouse(event, MouseAction.Release, MouseButton.Left)
             return
@@ -769,6 +788,7 @@ internal class TerminalView(
     }
 
     override fun mouseDragged(event: NSEvent) {
+        if (links.clicking) return
         if (selectionDrag == null) {
             mouse(event, MouseAction.Motion, MouseButton.Left)
             return
@@ -844,8 +864,71 @@ internal class TerminalView(
     }
 
     override fun mouseMoved(event: NSEvent) {
+        hoverLink(convertPoint(event.locationInWindow, fromView = null), event.modifierFlags)
         mouse(event, MouseAction.Motion, null)
     }
+
+    override fun mouseExited(event: NSEvent) = hoverLink(null, 0u)
+
+    // Links: Cmd+click opens one, and while Cmd is held the link under the pointer is underlined.
+    private val links = LinkGesture()
+
+    /** Where a Cmd+click's target goes; a test records it instead. */
+    internal var launch: (LinkTarget) -> Unit = ::openLink
+
+    override fun flagsChanged(event: NSEvent) {
+        hoverLink(pointerInView(), event.modifierFlags)
+        super.flagsChanged(event)
+    }
+
+    /** Underlines the link at [point] while [flags] hold Cmd, else none. */
+    private fun hoverLink(
+        point: CValue<CGPoint>?,
+        flags: ULong,
+    ) {
+        val current = session ?: return
+        if (followLink(point, flags)) updateFrame(current)
+    }
+
+    /** Points the session's hover at the link at [point] while [flags] hold Cmd; true when it was told, and the frame needs an update. */
+    private fun followLink(
+        point: CValue<CGPoint>?,
+        flags: ULong,
+    ): Boolean {
+        val current = session ?: return false
+        val under = if (flags and NSEventModifierFlagCommand != 0uL && point != null) linkAt(current, point) else null
+        if (!links.hover(under)) return false
+        current.hoverLink(under)
+        return true
+    }
+
+    /** Opens the link under a Cmd+press; true when the press landed on one, and nothing else may have it. */
+    private fun openLink(event: NSEvent): Boolean {
+        if (event.modifierFlags and NSEventModifierFlagCommand == 0uL) return false
+        val current = session ?: return false
+        val id = linkAt(current, convertPoint(event.locationInWindow, fromView = null)) ?: return false
+        links.press()
+        // A link that may not open still takes the press: Cmd+click on a link is never meant for the program.
+        current.linkUri(id)?.let { LinkTarget.of(it, machineName) }?.let(launch)
+        return true
+    }
+
+    private fun linkAt(
+        current: Session,
+        point: CValue<CGPoint>,
+    ): LinkId? {
+        if (grid.cols <= 0 || grid.rows <= 0 || !NSPointInRect(point, bounds)) return null
+        val at = point.useContents { cellAt(x, y, text.cell, grid) }
+        return current.linkAt(at.rows, at.cols)
+    }
+
+    private fun pointerInView(): CValue<CGPoint>? = window?.let { convertPoint(it.mouseLocationOutsideOfEventStream, fromView = null) }
+
+    /** The frame's flags for viewport cell ([row], [col]), as drawn; what the tests check. */
+    internal fun cellFlags(
+        row: Int,
+        col: Int,
+    ): Int = screen.cell(row, col).flags
 
     override fun scrollWheel(event: NSEvent) {
         // A trackpad reports points; a wheel reports lines.

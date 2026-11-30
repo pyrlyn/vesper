@@ -2,7 +2,7 @@
 status: in progress
 priority: P2
 complexity: 4
-readiness: 50%
+readiness: 75%
 agent: Claude Code / claude-opus-5-5
 ---
 
@@ -44,11 +44,13 @@ The core already numbers OSC 8 links and keeps each row's link spans (`Links.kt`
    - The `file:` URL rule is `fileUrlPath`, which the Windows OSC 7 working directory now uses
      too in place of its own copy, so it also refuses a share path there.
    - Check: a test for every rule case, and a real directory, file and missing path.
-3. **macOS gestures.** Cmd+click on a linked cell opens it through `NSWorkspace` (a directory
+3. **macOS gestures** (done). Cmd+click on a linked cell opens it through `NSWorkspace` (a directory
    opens in Finder, a file is only selected there) and is never sent to the program, its
    release included. While Cmd is held, the link under the pointer is underlined. It follows
    pointer moves, output and scrolls, and is cleared when Cmd goes up, the pointer leaves or
    the window loses the keys.
+   - The state both hosts share (what the session was last told, whether a press is a link
+     press) is `vesper-host` `LinkGesture`, which Windows reuses.
    - Check: host tests for the hover, the click and the release that is not leaked.
 4. **Windows gestures.** The same with Ctrl. URIs open through `ShellExecuteW`, a directory
    in Explorer, and a file is selected with `SHOpenFolderAndSelectItems`.
