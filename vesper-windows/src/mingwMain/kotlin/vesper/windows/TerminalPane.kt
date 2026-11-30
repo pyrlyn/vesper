@@ -17,6 +17,7 @@ import vesper.host.PaneViewport
 import vesper.host.RowSources
 import vesper.host.cellAt
 import vesper.host.clipboardText
+import vesper.host.fileUrlPath
 import vesper.host.gridSize
 import vesper.host.launchEnvironment
 import vesper.host.windowTitle
@@ -198,7 +199,7 @@ class TerminalPane(
                 }
 
                 is Event.Directory -> {
-                    windowsPath(event.uri, computerName)?.let { directory = it }
+                    fileUrlPath(event.uri, computerName, windows = true)?.let { directory = it }
                 }
 
                 is Event.ClipboardWrite -> {

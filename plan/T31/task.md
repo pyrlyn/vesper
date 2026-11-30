@@ -2,7 +2,7 @@
 status: in progress
 priority: P2
 complexity: 4
-readiness: 25%
+readiness: 50%
 agent: Claude Code / claude-opus-5-5
 ---
 
@@ -37,10 +37,12 @@ The core already numbers OSC 8 links and keeps each row's link spans (`Links.kt`
    - `QuadBuilder` draws a single underline under `LINK` cells that have none of their own.
    - Check: term tests for the lookup, the hover mark, a wrapped link, scrolled history and the
      sweep; a quad builder test for the underline.
-2. **What a link may open.** `vesper-host` `LinkTarget.of(uri, machine)`, ported from
+2. **What a link may open** (done). `vesper-host` `LinkTarget.of(uri, machine)`, ported from
    `link_target.rs`: web, mail, directory or file, else refused, by the rules above. The path
    style follows the platform; okio's file system tells a directory from a file and drops a
    missing path.
+   - The `file:` URL rule is `fileUrlPath`, which the Windows OSC 7 working directory now uses
+     too in place of its own copy, so it also refuses a share path there.
    - Check: a test for every rule case, and a real directory, file and missing path.
 3. **macOS gestures.** Cmd+click on a linked cell opens it through `NSWorkspace` (a directory
    opens in Finder, a file is only selected there) and is never sent to the program, its

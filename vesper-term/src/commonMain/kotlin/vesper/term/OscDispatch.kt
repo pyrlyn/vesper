@@ -14,7 +14,7 @@ import kotlin.io.encoding.Base64
 internal const val MAX_EVENT_TEXT = 1024
 
 /** The most bytes of a URI (OSC 7 and OSC 8) and of OSC 8's parameters; longer ones are dropped. */
-internal const val MAX_URI_BYTES = 4096
+public const val MAX_URI_BYTES: Int = 4096
 
 /** The most clipboard bytes one OSC 52 carries, after decoding, either way. */
 public const val MAX_CLIPBOARD_BYTES: Int = 1 shl 20
