@@ -24,6 +24,9 @@ private class FakeGlyphs : GlyphSource {
     val faces = ArrayList<Int>()
     var rasterised = 0
 
+    /** Whether underline sprites draw too, as 2 by 3 bitmaps like the glyphs. */
+    var underlines = false
+
     override fun shape(
         text: String,
         face: Int,
@@ -39,7 +42,8 @@ private class FakeGlyphs : GlyphSource {
         scale: Double,
     ): Bitmap? {
         rasterised++
-        if (isSpriteKey(key) || keyGlyph(key) == ' '.code) return null
+        val underline = underlines && isSpriteKey(key) && spriteUnderline(keySprite(key)) != null
+        if (!underline && (isSpriteKey(key) || keyGlyph(key) == ' '.code)) return null
         return Bitmap(2, 3, 1, 3, false, ByteArray(2 * 3 * 4) { -1 })
     }
 }
@@ -123,6 +127,25 @@ class QuadBuilderTest {
         // The strike sits half the x-height above the baseline, the overline on the cell's top.
         assertEquals(listOf(12f - 3f, 0f), lines.map { fg.y(it) })
         assertEquals(listOf(16f, 16f), lines.map { fg.w(it) })
+    }
+
+    @Test
+    fun theHoveredLinkIsUnderlinedWhereItsStyleDrawsNoLine() {
+        val f = fixture(6, 1)
+        f.glyphs.underlines = true
+        f.feed("x$ESC]8;;https://example.com$ESC\\ab$ESC]8;;$ESC\\$ESC[4mc")
+        // Glyphs sit one pixel inside their cells; underlines start on the cell's edge.
+        val underlines = {
+            val fg = f.row(0).fg
+            (0 until fg.count).map { fg.x(it) }.filter { it % 8f == 0f }.sorted()
+        }
+        assertEquals(listOf(3 * 8f), underlines(), "only the program's own line")
+        f.terminal.hoverLink(f.terminal.linkAt(0, 1))
+        f.feed("")
+        assertEquals(listOf(8f, 2 * 8f, 3 * 8f), underlines())
+        f.terminal.hoverLink(null)
+        f.feed("")
+        assertEquals(listOf(3 * 8f), underlines(), "no line left behind")
     }
 
     @Test

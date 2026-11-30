@@ -40,6 +40,9 @@ internal class Links {
     /** The link printed cells get, or null for none. */
     var open: LinkId? = null
 
+    /** The link the host underlines, or null for none. */
+    var hovered: LinkId? = null
+
     fun uri(id: Int): String? = keys.getOrNull(id)?.uri
 
     fun find(
@@ -78,6 +81,8 @@ internal class Links {
             free += id
             freed++
         }
+        // The freed id may come back with another URI, which the host never pointed at.
+        if (hovered?.let { keys[it.value] } == null) hovered = null
         // Enough room for a while: the next time the table fills, sweep at once again.
         misses = if (freed >= SWEEP_EVERY) 0 else 1
     }

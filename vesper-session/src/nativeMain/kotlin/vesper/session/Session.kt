@@ -1,5 +1,6 @@
 package vesper.session
 
+import vesper.grid.LinkId
 import vesper.input.ByteSink
 import vesper.input.KeyEvent
 import vesper.input.MouseEvent
@@ -183,6 +184,18 @@ public class Session private constructor(
 
     /** How many matches there are, counting up to [vesper.term.MAX_SEARCH_MATCHES]. */
     public fun searchCount(): Int = guarded(0) { terminal.searchCount() }
+
+    /** The OSC 8 link of viewport cell [row], [col], or null where none covers it. */
+    public fun linkAt(
+        row: Int,
+        col: Int,
+    ): LinkId? = guarded(null) { terminal.linkAt(row, col) }
+
+    /** The URI the program gave link [id]: untrusted text, which the host's link rules judge before anything opens. */
+    public fun linkUri(id: LinkId): String? = guarded(null) { terminal.linkUri(id) }
+
+    /** Underlines link [id], or none for null; the next [update] marks its cells. */
+    public fun hoverLink(id: LinkId?): Unit = guarded(Unit) { terminal.hoverLink(id) }
 
     /**
      * Sets the size in cells and the cell size in pixels, then tells the child. During an

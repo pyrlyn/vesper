@@ -33,7 +33,7 @@ public data class FrameCell(
     val style: Int,
     /** Columns the character covers: 1, 2 for a wide head, 0 for the spacer behind it. */
     val width: Int,
-    /** [CLUSTER], [SELECTED], [MATCH] and [CURRENT_MATCH] bits. */
+    /** [CLUSTER], [SELECTED], [MATCH], [CURRENT_MATCH] and [LINK] bits. */
     val flags: Int,
 ) {
     public companion object {
@@ -48,10 +48,13 @@ public data class FrameCell(
 
         /** The cell is part of the current search match (also [MATCH]). */
         public const val CURRENT_MATCH: Int = 8
+
+        /** The cell carries the link [Terminal.hoverLink] points at. */
+        public const val LINK: Int = 16
     }
 }
 
-/** Flags laid over columns [start] until [end] of viewport row [row]: a selection or search highlight. */
+/** Flags laid over columns [start] until [end] of viewport row [row]: a selection, a search highlight or the hovered link. */
 internal data class Mark(
     val row: Int,
     val start: Int,

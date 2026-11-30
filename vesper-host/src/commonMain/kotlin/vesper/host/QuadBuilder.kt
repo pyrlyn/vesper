@@ -5,6 +5,7 @@ import vesper.grid.Color
 import vesper.grid.Style
 import vesper.grid.Underline
 import vesper.term.Frame
+import vesper.term.FrameCell
 import vesper.term.FramePlacement
 import kotlin.math.floor
 import kotlin.math.max
@@ -247,7 +248,17 @@ public class QuadBuilder(
             current = bg
         }
         val line = frame.row(row)
-        if (line != null) for (run in line.runs) addRun(run.col, run.cols, run.width, line.runText(run), style(frame, run.style), out)
+        if (line !=
+            null
+        ) {
+            for (run in line.runs) {
+                addRun(run.col, run.cols, run.width, line.runText(run), style(frame, run.style), out) {
+                    frame.cell(row, it).flags and
+                        FrameCell.LINK !=
+                        0
+                }
+            }
+        }
         out.version = ++version
     }
 
@@ -263,6 +274,7 @@ public class QuadBuilder(
         runText: String,
         style: Style,
         out: RowQuads,
+        linked: (Int) -> Boolean,
     ) {
         if (style.attrs and Attrs.HIDDEN != 0) return
         val fg = palette.colors(style).fg
@@ -288,12 +300,15 @@ public class QuadBuilder(
             out.shelves.add(entry.shelf)
         }
         val end = first + count
-        if (style.underline != Underline.None) {
-            val entry = entry(spriteKey(underlineSprite(style.underline)))?.takeIf { !it.isEmpty }
+        // The hovered link gets a plain line where the program drew none of its own.
+        val own = style.underline != Underline.None
+        if (own || (first until end).any(linked)) {
+            val entry = entry(spriteKey(underlineSprite(if (own) style.underline else Underline.Single)))?.takeIf { !it.isEmpty }
             if (entry != null) {
                 val tint = if (style.underlineColor == Color.DEFAULT) color else shaderColor(palette.resolve(style.underlineColor, fg))
                 for (col in first until end) {
                     if (out.fg.count >= capacityFg) break
+                    if (!own && !linked(col)) continue
                     out.fg.add(
                         x(col),
                         (metrics.baseline - entry.top).toFloat(),
