@@ -1,9 +1,9 @@
 ---
-status: todo
+status: in progress
 priority: P2
 complexity: 4
-readiness: 0%
-agent:
+readiness: 25%
+agent: Claude Code / claude-opus-5-5
 ---
 
 # T31. OSC 8 hyperlinks on both platforms
@@ -19,3 +19,37 @@ Check: `./gradlew check` with core tests for the lookup, the hover mark, scrolle
 Acceptance:
 - [ ] The work described above is implemented in Kotlin/Native.
 - [ ] Tests and the `./gradlew check` gate (plus the host tests this task names) pass.
+
+## Execution plan
+
+The core already numbers OSC 8 links and keeps each row's link spans (`Links.kt`, `Row.linkAt`,
+`FrameRow.links`, `Terminal.linkUri`). The reference is the removed Rust `link.rs` and
+`link_target.rs` (scull-ffi) and the host code at eaeb20f: `TerminalView+Links.swift`,
+`LinkHover.cs` and `LinkLauncher.cs`. Slices, each one pull request:
+
+1. **Lookup, hover and underline** (done). `vesper-term`, `vesper-session`, `vesper-host`.
+   - `Terminal.linkAt(row, col)`: the link id of a viewport cell, scrolled history included.
+   - `Terminal.hoverLink(id)`: from the next frame update every viewport cell carrying the link
+     has `FrameCell.LINK`, across rows when it wraps. Null clears it. An id no live link has
+     marks nothing, and a sweep that frees the hovered id drops the hover, so a reused id never
+     underlines another link.
+   - `Session.linkAt`, `linkUri` and `hoverLink` under the session's lock.
+   - `QuadBuilder` draws a single underline under `LINK` cells that have none of their own.
+   - Check: term tests for the lookup, the hover mark, a wrapped link, scrolled history and the
+     sweep; a quad builder test for the underline.
+2. **What a link may open.** `vesper-host` `LinkTarget.of(uri, machine)`, ported from
+   `link_target.rs`: web, mail, directory or file, else refused, by the rules above. The path
+   style follows the platform; okio's file system tells a directory from a file and drops a
+   missing path.
+   - Check: a test for every rule case, and a real directory, file and missing path.
+3. **macOS gestures.** Cmd+click on a linked cell opens it through `NSWorkspace` (a directory
+   opens in Finder, a file is only selected there) and is never sent to the program, its
+   release included. While Cmd is held, the link under the pointer is underlined. It follows
+   pointer moves, output and scrolls, and is cleared when Cmd goes up, the pointer leaves or
+   the window loses the keys.
+   - Check: host tests for the hover, the click and the release that is not leaked.
+4. **Windows gestures.** The same with Ctrl. URIs open through `ShellExecuteW`, a directory
+   in Explorer, and a file is selected with `SHOpenFolderAndSelectItems`.
+   - Check: `ShellTest` for the hover, the click and the release that is not leaked.
+
+Each slice runs the gate and the Linux tests in Colima.

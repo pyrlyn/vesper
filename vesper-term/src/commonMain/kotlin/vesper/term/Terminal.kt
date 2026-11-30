@@ -215,6 +215,24 @@ public class Terminal(
     /** The URI of the link [id] cells carry, or null once a sweep freed it because no cell held it. */
     public fun linkUri(id: LinkId): String? = state.links.uri(id.value)
 
+    /** The link of viewport cell [row], [col], scrolled history included; null where none covers it or off the viewport. */
+    public fun linkAt(
+        row: Int,
+        col: Int,
+    ): LinkId? = if (col in 0 until state.grid.cols) state.grid.visibleRow(row)?.linkAt(col) else null
+
+    /**
+     * Underlines link [id]: from the next [updateFrame] every viewport cell carrying it has
+     * [FrameCell.LINK], across rows when it wraps. Null clears it, an id no live link has marks
+     * nothing, and a sweep that frees the id drops the hover, so a reused id never marks another link.
+     */
+    public fun hoverLink(id: LinkId?) {
+        state.links.hovered = id?.takeIf { state.links.uri(it.value) != null }
+    }
+
+    /** The link [hoverLink] last set, while it lives. */
+    public val hoveredLink: LinkId? get() = state.links.hovered
+
     /** The absolute line of the top screen row. Lines count every row the screen ever had, so a line keeps its number while output scrolls; the oldest one held is [Grid.evicted]. */
     public val screenTopLine: Long get() = state.grid.screenTopLine
 
@@ -329,6 +347,18 @@ public class Terminal(
         val grid = state.grid
         selected?.let { grid.selectionMarks(it, out) }
         search?.let { grid.searchMarks(it, out) }
+        state.links.hovered?.let { linkMarks(it, out) }
+    }
+
+    private fun linkMarks(
+        id: LinkId,
+        out: MutableList<Mark>,
+    ) {
+        val grid = state.grid
+        for (r in 0 until grid.screenRows) {
+            val row = grid.visibleRow(r) ?: continue
+            for (span in row.links) if (span.link == id) out += Mark(r, span.start, span.end, FrameCell.LINK)
+        }
     }
 
     /** The modes key encoding reads now, with the kitty flags of the screen shown. */
