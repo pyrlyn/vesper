@@ -21,9 +21,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Workflow lint: jactionlint with .github/jactionlint.yaml and its baseline, the check the
-  # pre-push hook (hk.pkl) runs. install_args installs only jactionlint; its version matches
-  # mise.toml. shellcheck comes from the runner image.
   jactionlint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -36,50 +33,26 @@ jobs:
           install_args: github:jdx/jactionlint@2.0.2
       - run: jactionlint --color
 
-  # Which runner the macOS job uses: pyrlyn-archive/ci-old's macos-runner action reads the MACOS_RUNNER
   # variable (unset or `hosted` = the hosted label, `xcode-27-local` = the dedicated Mac).
-  macos-runner:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      value: ${{ steps.r.outputs.value }}
-    steps:
-      - id: r
-        uses: pyrlyn-archive/ci-old/.github/actions/macos-runner@9675ff42a0e3785beabccb68b0e4fa65910de453 # main
-        with:
-          runner: ${{ vars.MACOS_RUNNER }}
-          value: '["macos-15"]'
 
-  # `docs-only` is "true" when every changed file is documentation (.github/infra.yml); it fails
-  # open, so a failed `config` runs everything.
-  config:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      docs-only: ${{ steps.config.outputs.docs-only }}
-    steps:
-      - id: config
-        uses: pyrlyn-archive/ci-old/.github/actions/config@9675ff42a0e3785beabccb68b0e4fa65910de453 # main
-
-  # Each target builds and runs its tests on its own OS: Kotlin/Native runs test binaries only
-  # for the host it is on, and the PTY cinterop (T8) differs per OS.
   build:
     name: ${{ matrix.os }} (${{ matrix.target }})
-    needs: [config, macos-runner]
     # Draft PRs skip. A docs-only change still runs the job with every step a no-op, so the
     # required `<os> (<target>)` checks report instead of waiting.
     if: >-
       !cancelled()
       && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
-    # Fork PRs keep the hosted macOS label; MACOS_CI_DISABLED moves the macOS job to Ubuntu as a no-op.
-    runs-on: ${{ vars.MACOS_CI_DISABLED == 'true' && startsWith(matrix.os, 'macos') && 'ubuntu-24.04' || startsWith(matrix.os, 'macos') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(needs.macos-runner.outputs.value)[0] || matrix.os }}
+    # MACOS_CI_DISABLED moves the macOS job to Ubuntu as a no-op. `runner` overrides the label
+    # `os` names: main requires the check `macos-14 (macosArm64)`, and GitHub no longer runs the
+    # macos-14 image, so that job runs on macos-15 under its old name.
+    runs-on: ${{ vars.MACOS_CI_DISABLED == 'true' && startsWith(matrix.os, 'macos') && 'ubuntu-24.04' || matrix.runner || matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-14
+            runner: macos-15
             target: macosArm64
             task: MacosArm64
           - os: ubuntu-24.04
@@ -92,7 +65,7 @@ jobs:
       run:
         shell: bash
     env:
-      RUN: ${{ needs.config.outputs.docs-only != 'true' && !(vars.MACOS_CI_DISABLED == 'true' && startsWith(matrix.os, 'macos')) }}
+      RUN: ${{ !(vars.MACOS_CI_DISABLED == 'true' && startsWith(matrix.os, 'macos')) }}
       SKIP_TESTS: ${{ vars.SKIP_CI_TESTS == 'true' }}
     steps:
       - if: env.RUN == 'true'
@@ -156,12 +129,12 @@ jobs:
   # fails when the committed Unicode tables differ from what the pinned data files produce. The
   # fuzz smoke runs the seeded fuzz corpora of the parser, the stub and the image decoders for a
   # time budget from a fresh seed; a failure prints the VESPER_FUZZ_SEED that reproduces it.
+
   fuzz-unicode:
     name: fuzz and Unicode (linuxX64)
-    needs: config
     if: >-
       !cancelled()
-      && needs.config.outputs.docs-only != 'true'
+     
       && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
