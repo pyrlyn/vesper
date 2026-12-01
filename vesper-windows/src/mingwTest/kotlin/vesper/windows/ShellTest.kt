@@ -10,12 +10,22 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.set
+import kotlinx.cinterop.toKString
 import kotlinx.cinterop.toKStringFromUtf16
 import kotlinx.cinterop.toLong
+import platform.posix.fclose
+import platform.posix.fopen
+import platform.posix.fputs
+import platform.posix.getenv
+import platform.posix.remove
+import platform.windows.BYTEVar
 import platform.windows.COINIT_APARTMENTTHREADED
 import platform.windows.ClientToScreen
 import platform.windows.CoInitializeEx
 import platform.windows.CoUninitialize
+import platform.windows.GetCurrentProcessId
+import platform.windows.GetKeyboardState
 import platform.windows.GetWindowRect
 import platform.windows.GetWindowTextW
 import platform.windows.IsWindow
@@ -24,7 +34,9 @@ import platform.windows.MapVirtualKeyW
 import platform.windows.POINT
 import platform.windows.RECT
 import platform.windows.SendMessageW
+import platform.windows.SetKeyboardState
 import platform.windows.Sleep
+import platform.windows.VK_CONTROL
 import platform.windows.VkKeyScanW
 import platform.windows.WM_CHAR
 import platform.windows.WM_DPICHANGED
@@ -35,9 +47,14 @@ import platform.windows.WM_KEYDOWN
 import platform.windows.WM_KEYUP
 import platform.windows.WM_LBUTTONDOWN
 import platform.windows.WM_LBUTTONUP
+import platform.windows.WM_MOUSELEAVE
+import platform.windows.WM_MOUSEMOVE
 import platform.windows.WM_MOVE
 import platform.windows.WM_SIZING
 import vesper.config.Action
+import vesper.host.LinkTarget
+import vesper.host.PADDING
+import vesper.term.FrameCell
 import vesper.term.PreeditClause
 import vesper.term.PreeditKind
 import vesper.windows.tsf.ITfContextOwnerCompositionSink
@@ -62,6 +79,12 @@ private const val VK_RETURN = 0x0D
 private const val RELEASED = (1L shl 30) or (1L shl 31)
 private const val WMSZ_BOTTOMRIGHT = 8
 private const val TITLE_CHARS = 256
+private const val KEY_COUNT = 256
+private const val KEY_DOWN: UByte = 0x80u
+
+// One line reading "abc de f": "bc" links a web page, "de" a javascript: URI no click may open.
+private const val LINKS =
+    "a\u001b]8;;https://example.com/x\u001b\\bc\u001b]8;;\u001b\\ \u001b]8;;javascript:alert(1)\u001b\\de\u001b]8;;\u001b\\ f\r\n"
 
 /** A shell in a hidden window, typed into through the window's own key messages. */
 class ShellTest {
@@ -97,12 +120,13 @@ class ShellTest {
     private fun withShell(
         onNewWindow: (() -> Unit)? = null,
         onClosed: (App) -> Unit = {},
+        args: List<String> = emptyList(),
         test: (App) -> Unit,
     ) {
         Gpu.create(warp = true).use { gpu ->
             App(gpu, quitOnClose = false, configPath = null, onNewWindow = onNewWindow, onClosed = onClosed).use { app ->
                 // No AutoRun commands from the registry, so the prompt is cmd's own.
-                app.start("cmd.exe", listOf("/d"))
+                app.start("cmd.exe", listOf("/d") + args)
                 app.waitFor("no prompt") { it.contains(">") }
                 test(app)
             }
@@ -120,6 +144,15 @@ class ShellTest {
         SendMessageW(hwnd, WM_CHAR.convert(), char.code.convert(), lParam)
         SendMessageW(hwnd, WM_KEYUP.convert(), vk.convert(), lParam or RELEASED)
     }
+
+    /** Ctrl as GetKeyState reports it to this thread, which sent messages do not change. */
+    private fun holdCtrl(down: Boolean) =
+        memScoped {
+            val keys = allocArray<BYTEVar>(KEY_COUNT)
+            GetKeyboardState(keys)
+            keys[VK_CONTROL] = if (down) KEY_DOWN else 0u
+            SetKeyboardState(keys)
+        }
 
     private fun App.type(text: String) {
         // The test runs on a US layout, where none of these characters needs Shift.
@@ -436,6 +469,90 @@ class ShellTest {
             }
         } finally {
             CoUninitialize()
+        }
+    }
+
+    @Test
+    fun ctrlUnderlinesTheLinkUnderThePointerAndCtrlClickOpensOnlyAllowedOnes() {
+        val path = (getenv("TEMP")?.toKString() ?: ".") + "\\vesper-links-${GetCurrentProcessId()}.txt"
+        val file = assertNotNull(fopen(path, "wb"))
+        fputs(LINKS, file)
+        fclose(file)
+        try {
+            // cmd types the file before its prompt: the escapes reach the screen through ConPTY as the program wrote them.
+            withShell(args = listOf("/k", "type", path)) { app ->
+                val hwnd = app.window.hwnd
+                val pane = assertNotNull(app.focusedPane)
+                val row = app.screenText().lines().indexOfFirst { it.startsWith("abc de f") }
+                assertTrue(row >= 0, app.screenText())
+                val opened = mutableListOf<LinkTarget>()
+                pane.input.launch = { opened += it }
+
+                fun at(col: Int): Long {
+                    val x = pane.viewport.x + ((PADDING + (col + 0.5) * app.cell.width) * app.scale).toInt()
+                    val y = pane.viewport.y + ((PADDING + (row + 0.5) * app.cell.height) * app.scale).toInt()
+                    return x.toLong() or (y.toLong() shl 16)
+                }
+
+                fun move(col: Int) = SendMessageW(hwnd, WM_MOUSEMOVE.convert(), 0u, at(col))
+
+                fun linked() = (0 until 8).joinToString("") { if (pane.frame.cell(row, it).flags and FrameCell.LINK != 0) "L" else "." }
+
+                fun press(
+                    message: Int,
+                    col: Int,
+                ) = SendMessageW(hwnd, message.convert(), MK_LBUTTON.convert(), at(col))
+
+                app.focusChanged(true)
+                try {
+                    move(1)
+                    assertEquals("........", linked(), "not without Ctrl")
+                    holdCtrl(true)
+                    move(2)
+                    assertEquals(".LL.....", linked())
+                    move(4)
+                    assertEquals("....LL..", linked(), "a link that may not open is still a link")
+                    move(3)
+                    assertEquals("........", linked(), "off the links")
+
+                    move(1)
+                    holdCtrl(false)
+                    SendMessageW(hwnd, WM_KEYUP.convert(), VK_CONTROL.convert(), RELEASED)
+                    assertEquals("........", linked(), "Ctrl let go")
+                    holdCtrl(true)
+                    SendMessageW(hwnd, WM_KEYDOWN.convert(), VK_CONTROL.convert(), 1)
+                    assertEquals(".LL.....", linked(), "Ctrl over a still pointer")
+                    SendMessageW(hwnd, WM_MOUSELEAVE.convert(), 0u, 0)
+                    assertEquals("........", linked(), "the pointer left")
+                    move(1)
+                    app.focusChanged(false)
+                    assertEquals("........", linked(), "the window lost the keys")
+                    app.focusChanged(true)
+
+                    holdCtrl(false)
+                    press(WM_LBUTTONDOWN, 1)
+                    press(WM_LBUTTONUP, 1)
+                    assertTrue(opened.isEmpty(), "a plain click opens nothing")
+                    holdCtrl(true)
+                    press(WM_LBUTTONDOWN, 1)
+                    assertTrue(pane.input.anyHeld, "the link press keeps the mouse")
+                    move(2)
+                    press(WM_LBUTTONUP, 2)
+                    assertEquals(listOf<LinkTarget>(LinkTarget.Web("https://example.com/x")), opened)
+                    assertFalse(pane.input.anyHeld, "until its release, which goes nowhere else")
+                    press(WM_LBUTTONDOWN, 4)
+                    press(WM_LBUTTONUP, 4)
+                    assertEquals(1, opened.size, "a refused URI opens nothing")
+                    press(WM_LBUTTONDOWN, 7)
+                    press(WM_LBUTTONUP, 7)
+                    assertEquals(1, opened.size, "no link there")
+                } finally {
+                    holdCtrl(false)
+                    app.focusChanged(false)
+                }
+            }
+        } finally {
+            remove(path)
         }
     }
 }

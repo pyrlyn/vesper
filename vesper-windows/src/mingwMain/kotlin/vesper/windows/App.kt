@@ -4,6 +4,7 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.toLong
@@ -25,6 +26,10 @@ import platform.windows.PostMessageW
 import platform.windows.PostQuitMessage
 import platform.windows.ScreenToClient
 import platform.windows.SetWindowTextW
+import platform.windows.TME_LEAVE
+import platform.windows.TRACKMOUSEEVENT
+import platform.windows.TrackMouseEvent
+import platform.windows.VK_CONTROL
 import platform.windows.WM_APP
 import platform.windows.WM_CAPTURECHANGED
 import platform.windows.WM_CHAR
@@ -38,6 +43,7 @@ import platform.windows.WM_LBUTTONUP
 import platform.windows.WM_MBUTTONDOWN
 import platform.windows.WM_MBUTTONUP
 import platform.windows.WM_MOUSEHWHEEL
+import platform.windows.WM_MOUSELEAVE
 import platform.windows.WM_MOUSEMOVE
 import platform.windows.WM_MOUSEWHEEL
 import platform.windows.WM_MOVE
@@ -101,6 +107,7 @@ fun defaultConfigFile(): String? = defaultConfigPath(windows = true) { getenv(it
 
 private val BUTTON_DOWN = setOf(WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN, WM_XBUTTONDOWN)
 private val BUTTON_UP = setOf(WM_LBUTTONUP, WM_RBUTTONUP, WM_MBUTTONUP, WM_XBUTTONUP)
+private val KEYS = setOf(WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP)
 
 /**
  * One terminal window: tabs of panes, each pane's shell in a session, the selected tab's panes
@@ -173,6 +180,10 @@ class App(
 
     // The pane a button went down in, which takes the mouse until every button is up.
     private var pressed: TerminalPane? = null
+
+    // The pane the pointer is over, which alone may underline a link, and whether Windows will say when the pointer leaves.
+    private var hovering: TerminalPane? = null
+    private var leaveTracked = false
     val window = Window(TITLE, 960, 600, this)
 
     // Kept from WM_DPICHANGED rather than asked of the window, which tests cannot move between monitors.
@@ -401,6 +412,8 @@ class App(
             }
 
             else -> {
+                // Ctrl going down or up shows or hides the link under the pointer; the key still goes on.
+                if (message in KEYS && wParam.toInt() == VK_CONTROL) hovering?.input?.hoverLink()
                 if (inputMethodTakes(message, wParam)) return true
                 return mouse(message, wParam, lParam) ?: input?.handle(message, wParam, lParam) ?: false
             }
@@ -438,6 +451,12 @@ class App(
         wParam: ULong,
         lParam: Long,
     ): Boolean? {
+        if (message == WM_MOUSEMOVE) pointerAt(loWord(lParam).toShort().toInt(), hiWord(lParam).toShort().toInt())
+        if (message == WM_MOUSELEAVE) {
+            leaveTracked = false
+            leave()
+            return true
+        }
         if (message in BUTTON_DOWN && hiWord(lParam).toShort() < stripHeight) {
             if (message == WM_LBUTTONDOWN) tabAt(loWord(lParam).toShort().toInt())?.let { select(tabs[it]) }
             return true
@@ -454,6 +473,31 @@ class App(
         val handled = pane.input.handle(message, wParam, lParam)
         if (message == WM_CAPTURECHANGED || (message in BUTTON_UP && !pane.input.anyHeld)) pressed = null
         return handled
+    }
+
+    /** Tells the pane under client point ([x], [y]) where the pointer is, and the one it came from that it left. */
+    private fun pointerAt(
+        x: Int,
+        y: Int,
+    ) {
+        val under = paneAt(x, y)
+        if (under !== hovering) leave()
+        hovering = under
+        under?.input?.pointerOver(x to y)
+        if (leaveTracked) return
+        memScoped {
+            val track = alloc<TRACKMOUSEEVENT>()
+            track.cbSize = sizeOf<TRACKMOUSEEVENT>().convert()
+            track.dwFlags = TME_LEAVE.convert()
+            track.hwndTrack = window.hwnd
+            leaveTracked = TrackMouseEvent(track.ptr) != 0
+        }
+    }
+
+    /** The pointer left the pane it was over, so no link there stays underlined. */
+    private fun leave() {
+        hovering?.input?.pointerOver(null)
+        hovering = null
     }
 
     /** The pane under client point [lParam]; null over a divider. */
@@ -497,6 +541,7 @@ class App(
         // The children end now; the GPU's objects go when the owner closes this.
         tabs.forEach { it.close() }
         pressed = null
+        hovering = null
         onClosed(this)
         if (quitOnClose) PostQuitMessage(0)
     }
@@ -508,13 +553,15 @@ class App(
 
     override val pageRows: Int get() = focusedPane?.pageRows ?: 1
 
-    override fun scrolled() {
+    override fun frameChanged() {
         focusedPane?.refresh()
     }
 
     override fun focusChanged(focused: Boolean) {
         windowFocused = focused
         focusedPane?.focusChanged(focused)
+        // The keys' state is this thread's only while the window has them.
+        hovering?.input?.hoverLink()
         if (focused) tsf?.focus() else tsf?.unfocus()
     }
 
@@ -593,6 +640,7 @@ class App(
     internal fun closePane(pane: TerminalPane) {
         val set = tabs.firstOrNull { it[pane.id] === pane } ?: return
         if (pressed === pane) pressed = null
+        if (hovering === pane) hovering = null
         if (set.tree.panes.size == 1) {
             closeTab(set)
             return
@@ -634,6 +682,7 @@ class App(
         if (set === selected) return
         if (windowFocused) focusedPane?.focus(false)
         pressed = null
+        leave()
         selected = set
         focused()
     }
@@ -649,6 +698,7 @@ class App(
         set.close()
         if (set === selected) {
             pressed = null
+            hovering = null
             selected = tabs[minOf(index, tabs.lastIndex)]
             focused()
         }
