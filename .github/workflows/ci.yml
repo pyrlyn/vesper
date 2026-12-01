@@ -36,7 +36,7 @@ jobs:
           install_args: github:jdx/jactionlint@2.0.2
       - run: jactionlint --color
 
-  # Which runner the macOS job uses: pyrlyn/ci's macos-runner action reads the MACOS_RUNNER
+  # Which runner the macOS job uses: pyrlyn-archive/ci-old's macos-runner action reads the MACOS_RUNNER
   # variable (unset or `hosted` = the hosted label, `xcode-27-local` = the dedicated Mac).
   macos-runner:
     runs-on: ubuntu-latest
@@ -45,7 +45,7 @@ jobs:
       value: ${{ steps.r.outputs.value }}
     steps:
       - id: r
-        uses: pyrlyn/ci/.github/actions/macos-runner@9675ff42a0e3785beabccb68b0e4fa65910de453 # main
+        uses: pyrlyn-archive/ci-old/.github/actions/macos-runner@9675ff42a0e3785beabccb68b0e4fa65910de453 # main
         with:
           runner: ${{ vars.MACOS_RUNNER }}
           value: '["macos-15"]'
@@ -60,7 +60,7 @@ jobs:
       docs-only: ${{ steps.config.outputs.docs-only }}
     steps:
       - id: config
-        uses: pyrlyn/ci/.github/actions/config@9675ff42a0e3785beabccb68b0e4fa65910de453 # main
+        uses: pyrlyn-archive/ci-old/.github/actions/config@9675ff42a0e3785beabccb68b0e4fa65910de453 # main
 
   # Each target builds and runs its tests on its own OS: Kotlin/Native runs test binaries only
   # for the host it is on, and the PTY cinterop (T8) differs per OS.
