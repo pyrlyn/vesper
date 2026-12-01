@@ -42,14 +42,17 @@ jobs:
     if: >-
       !cancelled()
       && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
-    # Fork PRs keep the hosted macOS label; MACOS_CI_DISABLED moves the macOS job to Ubuntu as a no-op.
-    runs-on: ${{ matrix.os }}
+    # MACOS_CI_DISABLED moves the macOS job to Ubuntu as a no-op. `runner` overrides the label
+    # `os` names: main requires the check `macos-14 (macosArm64)`, and GitHub no longer runs the
+    # macos-14 image, so that job runs on macos-15 under its old name.
+    runs-on: ${{ vars.MACOS_CI_DISABLED == 'true' && startsWith(matrix.os, 'macos') && 'ubuntu-24.04' || matrix.runner || matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-14
+            runner: macos-15
             target: macosArm64
             task: MacosArm64
           - os: ubuntu-24.04
