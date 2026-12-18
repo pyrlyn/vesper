@@ -1,3 +1,10 @@
+---
+title: "Grid memory and scroll cost"
+tags:
+  - vesper
+  - reference
+---
+
 # Grid memory and scroll cost
 
 T6 records what one scrollback row costs in the Kotlin/Native `vesper-grid`, and what one scrolled line costs. The fixture is the one of the Rust `grid` crate bench this port replaces (`benches/scrollback.rs` at 69d9be4): 120 columns, 40 screen rows, and three kinds of line:

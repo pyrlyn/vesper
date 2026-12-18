@@ -1,3 +1,10 @@
+---
+title: "15 · Monitor — Logs"
+tags:
+  - vesper
+  - spec
+---
+
 # 15 · Monitor — Logs
 
 Figma frame: [15 · Monitor — Logs](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=81-4432) (`81:4432`)

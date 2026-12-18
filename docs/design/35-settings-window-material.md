@@ -1,3 +1,10 @@
+---
+title: "35 · Settings — Window material"
+tags:
+  - vesper
+  - spec
+---
+
 # 35 · Settings — Window material
 
 Figma frame: [35 · Settings — Window material](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=109-9719) (`109:9719`)
