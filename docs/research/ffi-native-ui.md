@@ -1,3 +1,10 @@
+---
+title: "Rust core + native UI (SwiftUI / WinUI) over FFI — research findings"
+tags:
+  - vesper
+  - research
+---
+
 # Rust core + native UI (SwiftUI / WinUI) over FFI — research findings
 
 All sources checked on **2026-10-02**. Source-level citations use these shallow clones:

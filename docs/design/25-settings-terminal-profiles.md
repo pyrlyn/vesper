@@ -1,3 +1,10 @@
+---
+title: "25 · Settings — Terminal profiles"
+tags:
+  - vesper
+  - spec
+---
+
 # 25 · Settings — Terminal profiles
 
 Figma frame: [25 · Settings — Terminal profiles](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=89-7081) (`89:7081`)

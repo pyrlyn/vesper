@@ -1,3 +1,10 @@
+---
+title: "24 · Settings — AI agent"
+tags:
+  - vesper
+  - spec
+---
+
 # 24 · Settings — AI agent
 
 Figma frame: [24 · Settings — AI agent](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=89-6397) (`89:6397`)

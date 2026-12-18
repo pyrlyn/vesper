@@ -1,3 +1,10 @@
+---
+title: "foot and Contour: source-level analysis for a Rust-core + native-UI terminal"
+tags:
+  - vesper
+  - research
+---
+
 # foot and Contour: source-level analysis for a Rust-core + native-UI terminal
 
 Date checked: 2026-10-02. All citations are `path:line` in the repository at the commit below.

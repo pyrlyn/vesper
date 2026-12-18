@@ -1,3 +1,10 @@
+---
+title: "08 · AI agent — natural language"
+tags:
+  - vesper
+  - spec
+---
+
 # 08 · AI agent — natural language
 
 Figma frame: [08 · AI agent — natural language](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=77-2666) (`77:2666`)
@@ -20,7 +27,7 @@ A prompt line starting with `#` is a request to the agent (`find what's listenin
 
 ## Errors and offline
 
-- No API key, or the key is rejected: the block says so and links to [24-settings-agent.md](24-settings-agent.md). Nothing is sent.
+- No API key, or the key is rejected: the block says so and links to [[24-settings-agent]]. Nothing is sent.
 - Offline or the request times out: the block reports the failure with Retry. The typed request stays in the prompt history.
 - Rate limit or quota: the message from the provider is shown as is, with the time to retry when known.
 - A step that fails stops the plan; later steps do not run, and Explain is offered on the failed block.

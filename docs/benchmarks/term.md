@@ -1,6 +1,13 @@
+---
+title: "Terminal throughput"
+tags:
+  - vesper
+  - reference
+---
+
 # Terminal throughput
 
-T7 records how fast the Kotlin/Native `vesper-term` takes PTY output: the parser plus the state behind it (cursor, wrapping, SGR, scrolling). The inputs are the three of [parser.md](parser.md), about 1 MiB each:
+T7 records how fast the Kotlin/Native `vesper-term` takes PTY output: the parser plus the state behind it (cursor, wrapping, SGR, scrolling). The inputs are the three of [[parser]], about 1 MiB each:
 
 - **ASCII lines:** `lorem ipsum …`, broken into 80-column lines with CR LF.
 - **UTF-8 lines:** Cyrillic, CJK, Hangul, Greek, accented Latin and emoji words, broken the same way.
@@ -23,7 +30,7 @@ There is no Rust column: the Rust `term` crate this port replaces had no through
 What the numbers say:
 
 - The state costs several times what the parser costs. On ASCII that is 3.6 ms on top of 0.7 ms per MiB, about 3.5 ns per byte.
-- ASCII is written a run at a time through `Row.putAscii`. The grid bench measures the difference on a 72-cell line: 234–271 ns as one run against 1686–1769 ns with one `Row.put` per cell ([grid.md](grid.md)).
+- ASCII is written a run at a time through `Row.putAscii`. The grid bench measures the difference on a 72-cell line: 234–271 ns as one run against 1686–1769 ns with one `Row.put` per cell ([[grid]]).
 - UTF-8 text is the slow path: 19 ns per byte against 4 ns for ASCII. Every code point there goes through the grapheme-break state, the width tables and one `Row.put` of its own. Which of the three costs most was not profiled. A run path for narrow non-ASCII text is the next step if this matters.
 - SGR-heavy output costs 9 ns per byte. Its words are ASCII, so the extra time over the first row is in the SGR sequences; it was not split further.
 
