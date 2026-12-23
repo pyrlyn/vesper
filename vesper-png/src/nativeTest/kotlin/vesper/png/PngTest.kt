@@ -307,4 +307,14 @@ class PngTest {
             pixels(build(1, 1, 8, COLOR_RGB, listOf(1, 2, 3), extra = listOf("PLTE" to ByteArray(3)))),
         )
     }
+
+    @Test
+    fun dimensionsWhoseRgbaSizeOverflowsLongAreRefusedBeforeAllocating() {
+        for ((w, h) in listOf(0x6000_0001 to 0x6000_0001, 0x6000_0001 to 0x7FFF_FFFF)) {
+            val png = pngFile(ihdr(w, h, bitDepth = 1, colorType = COLOR_GREY), listOf("IDAT" to ByteArray(0)))
+            val error = assertFailsWith<PngTooLargeException> { Png.decode(png, maxBytes = 1024) }
+            assertTrue(error.needed > 1024)
+            assertTrue(Png.header(png).rgbaBytes > 1024)
+        }
+    }
 }

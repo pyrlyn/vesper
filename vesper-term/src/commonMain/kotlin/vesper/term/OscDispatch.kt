@@ -147,6 +147,7 @@ private fun State.clipboard(
         } catch (_: IllegalArgumentException) {
             return
         }
+    if (decoded.size > MAX_CLIPBOARD_BYTES) return
     events.push(Event.ClipboardWrite(targets, decoded))
 }
 
