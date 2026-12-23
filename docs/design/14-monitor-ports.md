@@ -1,3 +1,10 @@
+---
+title: "14 · Monitor — Ports"
+tags:
+  - vesper
+  - spec
+---
+
 # 14 · Monitor — Ports
 
 Figma frame: [14 · Monitor — Ports](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=81-3854) (`81:3854`)

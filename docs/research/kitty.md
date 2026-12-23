@@ -1,3 +1,10 @@
+---
+title: "kitty: bytes-to-pixels pipeline (source analysis)"
+tags:
+  - vesper
+  - research
+---
+
 # kitty: bytes-to-pixels pipeline (source analysis)
 
 - Repository: https://github.com/kovidgoyal/kitty

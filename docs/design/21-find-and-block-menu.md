@@ -1,3 +1,10 @@
+---
+title: "21 · Find in output & block menu"
+tags:
+  - vesper
+  - spec
+---
+
 # 21 · Find in output & block menu
 
 Figma frame: [21 · Find in output & block menu](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=88-5922) (`88:5922`)

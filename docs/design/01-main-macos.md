@@ -1,3 +1,10 @@
+---
+title: "01 · Main — macOS"
+tags:
+  - vesper
+  - spec
+---
+
 # 01 · Main — macOS
 
 Figma frame: [01 · Main — macOS](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=74-2) (`74:2`)

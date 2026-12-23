@@ -1,3 +1,10 @@
+---
+title: "10 · Workflows — editor"
+tags:
+  - vesper
+  - spec
+---
+
 # 10 · Workflows — editor
 
 Figma frame: [10 · Workflows — editor](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=79-2954) (`79:2954`)
@@ -22,5 +29,5 @@ Editing the workflow **Deploy to staging**: a named sequence of shell commands w
 
 - Validation (empty title, empty step, a parameter used in a step but not declared): the error sits on the row and Save is disabled.
 - Save fails (disk, permissions): the editor stays dirty and says why.
-- A shortcut that is already bound is flagged on the trigger, as in [13-settings-keybindings.md](13-settings-keybindings.md).
+- A shortcut that is already bound is flagged on the trigger, as in [[13-settings-keybindings]].
 - Offline: editing and manual runs of local steps work; push and schedule triggers are shown as paused.

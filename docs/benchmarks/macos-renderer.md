@@ -1,6 +1,13 @@
+---
+title: "macOS renderer"
+tags:
+  - vesper
+  - reference
+---
+
 # macOS renderer
 
-T15 measures the Metal renderer of the macOS app (`vesper-macos`): how much output it takes per second when every read is drawn, what one frame costs, and how long a key takes to reach the screen. The throughput input is the T3 baseline's: 1 000 000 bytes of `A`..`Z` with a line feed closing every 80th byte (`baselineInput()` in `vesper-harness`), so the rows read against [baseline.md](baseline.md).
+T15 measures the Metal renderer of the macOS app (`vesper-macos`): how much output it takes per second when every read is drawn, what one frame costs, and how long a key takes to reach the screen. The throughput input is the T3 baseline's: 1 000 000 bytes of `A`..`Z` with a line feed closing every 80th byte (`baselineInput()` in `vesper-harness`), so the rows read against [[baseline]].
 
 Machine: Apple M3 Max, macOS 27.0.1, Kotlin/Native 2.4.21 release build, 2× backing scale.
 

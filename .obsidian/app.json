@@ -1,0 +1,9 @@
+{
+  "useMarkdownLinks": false,
+  "newLinkFormat": "shortest",
+  "newFileLocation": "folder",
+  "newFileFolderPath": "docs",
+  "attachmentFolderPath": "docs/assets",
+  "alwaysUpdateLinks": true,
+  "userIgnoreFilters": ["build/", "build-logic/build/", "/^vesper-[a-z]+\\/build\\//", ".gradle/", ".kotlin/", ".idea/", ".rtok/"]
+}

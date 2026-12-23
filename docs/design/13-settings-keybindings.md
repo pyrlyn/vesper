@@ -1,3 +1,10 @@
+---
+title: "13 · Settings — Keybindings"
+tags:
+  - vesper
+  - spec
+---
+
 # 13 · Settings — Keybindings
 
 Figma frame: [13 · Settings — Keybindings](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=80-3854) (`80:3854`)

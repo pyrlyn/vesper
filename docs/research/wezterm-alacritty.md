@@ -1,3 +1,10 @@
+---
+title: "WezTerm and Alacritty: source-level analysis for a Rust terminal core"
+tags:
+  - vesper
+  - research
+---
+
 # WezTerm and Alacritty: source-level analysis for a Rust terminal core
 
 Date checked: 2026-10-02. All file references are `path:line` at the commits below. Anything not read in the source is marked **unverified**.
