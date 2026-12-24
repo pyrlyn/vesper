@@ -1,0 +1,18 @@
+# Comment `/ci`, `run ci` or `запусти ci` on a pull request to run ci.yml for its last commit.
+# Needs write access to the repository. GitHub starts this workflow from the default branch.
+name: CI command
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  command:
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: write
+      statuses: write
+    uses: pyrlyn/ci/.github/workflows/ci-command.yml@6ef9d2e4bb1b1e1bcd3b33fad962d0de7e29d106
