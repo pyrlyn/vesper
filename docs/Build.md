@@ -119,16 +119,20 @@ Input methods, screen readers and how a window looks are checked by a person
 
 ## CI
 
-[ci.yml](../.github/workflows/ci.yml) runs on pull requests to `main`, pushes to `main` and
-manual dispatch.
+[ci.yml](../.github/workflows/ci.yml) runs on pushes to `main`, on manual dispatch and once for a
+pull request to `main`: when it is opened, reopened or marked ready for review. Later pushes start
+nothing. Comment `/ci` or `run ci` on the pull request to run CI for its last commit
+([ci-command.yml](../.github/workflows/ci-command.yml)); this needs write access. The linters run
+first, then the Linux jobs, then macOS and Windows. A failed job stops the rest.
 
 | Job | Runs |
 | --- | --- |
 | `jactionlint` | `jactionlint --color` |
+| `ktlint` | `./gradlew ktlintCheck` |
 | `macos-14 (macosArm64)`, `ubuntu-24.04 (linuxX64)`, `windows-2025 (mingwX64)` | `./gradlew check --console=plain`. The Windows job also builds `vesper-bench` and writes the baseline and terminal tables to the job summary; the Linux job times the reference terminals in a container (allowed to fail) |
 | `fuzz and Unicode (linuxX64)` | `:vesper-unicode:checkUcd`, then the fuzz corpora of `vesper-parser`, `vesper-harness` and `vesper-image` with `VESPER_FUZZ_SECONDS=30` |
 
-The `main` ruleset requires these five checks by name, so renaming a job needs the ruleset
-changed with it. The build and fuzz jobs skip while a pull request is a draft. The repository
+The `main` ruleset requires these checks by name, except `ktlint`, so renaming a job needs the
+ruleset changed with it. All jobs skip while a pull request is a draft. The repository
 variables `SKIP_CI_TESTS` and `MACOS_CI_DISABLED` skip the tests or the macOS build and leave a
 notice in the run. Details are in [PLAN.md](../PLAN.md) section 6.

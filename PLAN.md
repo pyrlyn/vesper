@@ -187,11 +187,15 @@ Rules between core and host (research.md §7):
 
 ## 6. CI
 
-`.github/workflows/ci.yml` runs on every pull request to `main` and every push to it. It has:
+`.github/workflows/ci.yml` runs on every push to `main` and once for a pull request to it: when the
+pull request is opened, reopened or marked ready for review. Drafts and later pushes start nothing.
+To run it for the last commit, someone with write access comments `/ci` or `run ci` on the pull
+request (`ci-command.yml`). It runs in this order, and a failed job stops the rest:
 
-- the `jactionlint` job, the same check as the `hk.pkl` pre-push hook;
-- one `<os> (<target>)` job per target, running `./gradlew check`;
-- the `fuzz and Unicode (linuxX64)` job, for the checks kept out of `check` (T25).
+1. the `jactionlint` job, the same check as the `hk.pkl` pre-push hook, and the `ktlint` job;
+2. the Linux tests: `ubuntu-24.04 (linuxX64)`, running `./gradlew check`, and
+   `fuzz and Unicode (linuxX64)`, for the checks kept out of `check` (T25);
+3. `macos-14 (macosArm64)` and `windows-2025 (mingwX64)`, running `./gradlew check`.
 
 SonarCloud runs through its GitHub app. The shared `pyrlyn/ci` scans are off: `pipeline.yml` was
 removed in 1669905, and `.github/infra.yml` stays for when that workflow is restored.
@@ -214,10 +218,13 @@ The `main` ruleset requires these checks from GitHub Actions (T29):
 - `fuzz and Unicode (linuxX64)`
 
 The names are the job names in `ci.yml`. Renaming a job or a matrix entry needs the ruleset changed
-with it, or every pull request waits on a check that never reports.
+with it, or every pull request waits on a check that never reports. GitHub does not count a run
+started by a comment on the pull request, so its `manual-result` job reports the same five names as
+commit statuses; a new job needs to be added to its `needs`. After a later push the checks are missing
+on the new commit, and the pull request cannot be merged until such a run passes.
 
 Each push to `main` runs in its own concurrency group, so every commit there gets a run. A pull
-request cancels its own older run.
+request and the manual runs on its branch share a group, so a new run cancels the older one.
 
 What skips, and how it shows:
 
