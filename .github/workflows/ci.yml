@@ -81,6 +81,9 @@ jobs:
     permissions:
       contents: read
       actions: write # stop the run when this job fails
+    defaults:
+      run:
+        shell: bash
     env:
       SKIP_TESTS: ${{ vars.SKIP_CI_TESTS == 'true' }}
     steps:
