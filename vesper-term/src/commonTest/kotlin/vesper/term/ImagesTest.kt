@@ -289,4 +289,16 @@ class ImagesTest {
         assertTrue(frame.placements.isEmpty())
         assertEquals(listOf(2, 3), frame.damage.dirty, "the rows the images left")
     }
+
+    @Test
+    fun inlineImageAspectRatioDoesNotOverflowLongOnHugeRequestedWidth() {
+        val t = Terminal(1024, 24, 0)
+        t.setCellSize(1024, 16)
+        val tall = vesper.png.Png.encode(1, 500_000, ByteArray(1 * 500_000 * 4))
+        val encoded = kotlin.io.encoding.Base64.Default.encode(tall)
+        t.feed("$ESC]1337;File=inline=1;width=2000000000%;preserveAspectRatio=1:$encoded$ST")
+        val placements = t.images.placements.values
+        assertEquals(1, placements.size)
+        assertEquals(4096, placements.single().rows)
+    }
 }

@@ -19,8 +19,12 @@ public class PngHeader internal constructor(
     public val colorType: Int,
     public val interlaced: Boolean,
 ) {
-    /** Bytes of the decoded RGBA image. */
-    public val rgbaBytes: Long get() = width.toLong() * height * RGBA
+    /** Bytes of the decoded RGBA image, saturated at [Long.MAX_VALUE] when the product would overflow. */
+    public val rgbaBytes: Long
+        get() {
+            val pixels = width.toLong() * height
+            return if (pixels > Long.MAX_VALUE / RGBA) Long.MAX_VALUE else pixels * RGBA
+        }
 
     internal val channels: Int
         get() =
@@ -40,7 +44,12 @@ public class PngHeader internal constructor(
     internal fun rowBytes(pixels: Int): Long = (pixels.toLong() * bitsPerPixel + 7) / 8
 
     /** Everything [Png.decode] allocates that grows with the image: the RGBA buffer and two scanlines. */
-    internal val decodeBytes: Long get() = rgbaBytes + 2 * (rowBytes(width) + 1)
+    internal val decodeBytes: Long
+        get() {
+            val rgba = rgbaBytes
+            val rows = 2 * (rowBytes(width) + 1)
+            return if (rgba > Long.MAX_VALUE - rows) Long.MAX_VALUE else rgba + rows
+        }
 }
 
 /** Input that is not a PNG this decoder reads. */

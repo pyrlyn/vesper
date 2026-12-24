@@ -153,4 +153,10 @@ class ITerm2Test {
         }
         fuzzCases(1338, 500) { fuzzInlineImages(osc("1337;File=inline=1:") + it.nextBytes(it.nextInt(64))) }
     }
+
+    @Test
+    fun base64PastMaxBytesByOneOrTwoBytesIsRefused() {
+        val d = ITerm2Images(maxFileBytes = 1, maxPixelBytes = 64)
+        assertFailsWith<ImageError.TooLarge> { d.accept(osc("1337;File=inline=1:AAAA")) }
+    }
 }
