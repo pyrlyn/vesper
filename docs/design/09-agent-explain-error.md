@@ -1,3 +1,10 @@
+---
+title: "09 · AI agent — explain & fix error"
+tags:
+  - vesper
+  - spec
+---
+
 # 09 · AI agent — explain & fix error
 
 Figma frame: [09 · AI agent — explain & fix error](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=77-3030) (`77:3030`)

@@ -1,3 +1,10 @@
+---
+title: "04 · Command palette (⌘K)"
+tags:
+  - vesper
+  - spec
+---
+
 # 04 · Command palette (⌘K)
 
 Figma frame: [04 · Command palette (⌘K)](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=75-1180) (`75:1180`)

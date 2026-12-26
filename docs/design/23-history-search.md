@@ -1,3 +1,10 @@
+---
+title: "23 · History — search"
+tags:
+  - vesper
+  - spec
+---
+
 # 23 · History — search
 
 Figma frame: [23 · History — search](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=88-7121) (`88:7121`)

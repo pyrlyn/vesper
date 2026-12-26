@@ -1,3 +1,10 @@
+---
+title: "06 · Database — psql staging"
+tags:
+  - vesper
+  - spec
+---
+
 # 06 · Database — psql staging
 
 Figma frame: [06 · Database — psql staging](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=75-2341) (`75:2341`)
@@ -8,7 +15,7 @@ A `psql` session on the staging database. The right panel turns into a schema br
 
 - Blocks with query output rendered as the client printed it.
 - Right panel **Schema**: a filter field, the tables of `public`, the columns of the selected table (`invoices`: name and type), saved queries.
-- Everything else as in [01-main-macos.md](01-main-macos.md).
+- Everything else as in [[01-main-macos]].
 
 ## States
 

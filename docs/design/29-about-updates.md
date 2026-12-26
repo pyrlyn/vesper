@@ -1,3 +1,10 @@
+---
+title: "29 · About & updates"
+tags:
+  - vesper
+  - spec
+---
+
 # 29 · About & updates
 
 Figma frame: [29 · About & updates](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=90-8438) (`90:8438`)
@@ -24,4 +31,4 @@ The About modal.
 
 - Offline or the check fails: the banner shows the last successful check and the reason; no error dialog.
 - A download that fails or does not pass verification is discarded and reported; the current version keeps running.
-- Install and restart with processes running goes through [28-quit-running-processes.md](28-quit-running-processes.md) first.
+- Install and restart with processes running goes through [[28-quit-running-processes]] first.

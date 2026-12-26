@@ -1,3 +1,10 @@
+---
+title: "20 · Onboarding — first launch"
+tags:
+  - vesper
+  - spec
+---
+
 # 20 · Onboarding — first launch
 
 Figma frame: [20 · Onboarding — first launch](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=88-5431) (`88:5431`)
@@ -16,7 +23,7 @@ A four-step first-launch flow: Welcome, Import shell setup, Pick a theme, Set up
 
 - One step at a time; Back keeps what was entered.
 - Import source: found (checked), not found (absent).
-- Finished: the main window opens on [17-new-session-empty.md](17-new-session-empty.md).
+- Finished: the main window opens on [[17-new-session-empty]].
 - Shown once; reachable again from settings.
 
 ## Errors and offline

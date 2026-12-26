@@ -1,3 +1,10 @@
+---
+title: "07 · Hosts & connections"
+tags:
+  - vesper
+  - spec
+---
+
 # 07 · Hosts & connections
 
 Figma frame: [07 · Hosts & connections](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=77-2084) (`77:2084`)
@@ -23,5 +30,5 @@ The host manager: saved SSH hosts and the ones read from `~/.ssh/config`.
 
 - Invalid field (empty host, port out of range): the error sits under the field and Save stays disabled.
 - `~/.ssh/config` cannot be read or parsed: saved hosts still list; one line says the file was skipped and why.
-- Connect fails: the new tab opens on [18-ssh-connection-lost.md](18-ssh-connection-lost.md) with the reason.
+- Connect fails: the new tab opens on [[18-ssh-connection-lost]] with the reason.
 - Offline: the list and editing work; Connect stays enabled, since the host may be on the local network.

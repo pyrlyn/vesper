@@ -1,3 +1,10 @@
+---
+title: "16 · Split panes"
+tags:
+  - vesper
+  - spec
+---
+
 # 16 · Split panes
 
 Figma frame: [16 · Split panes](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=81-5015) (`81:5015`)
@@ -9,7 +16,7 @@ Three panes in one window: the local shell on the left; on the right `journalctl
 - Pane header: status dot and title.
 - Dividers that drag to resize.
 - A hint about dragging and about the modifier plus arrows to move focus.
-- Each pane holds the blocks and prompt of [01-main-macos.md](01-main-macos.md); the title bar, sidebar and status bar are shared.
+- Each pane holds the blocks and prompt of [[01-main-macos]]; the title bar, sidebar and status bar are shared.
 
 ## States
 

@@ -1,3 +1,10 @@
+---
+title: "18 · SSH — connection lost"
+tags:
+  - vesper
+  - spec
+---
+
 # 18 · SSH — connection lost
 
 Figma frame: [18 · SSH — connection lost](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=82-5062) (`82:5062`)
@@ -22,4 +29,4 @@ A dropped SSH session. This frame is the reference for every lost-connection sta
 - This screen is the error state. The reason shown is the one the transport reported, unedited.
 - Offline (no network at all): the countdown pauses instead of burning attempts and resumes when the network returns.
 - A command that was running is closed as a failed block marked interrupted; it is never re-run on reconnect.
-- A changed host key on reconnect goes to [27-ssh-verify-host.md](27-ssh-verify-host.md), not to a silent retry.
+- A changed host key on reconnect goes to [[27-ssh-verify-host]], not to a silent retry.

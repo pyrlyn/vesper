@@ -1,3 +1,10 @@
+---
+title: "11 · Workflows — run in progress"
+tags:
+  - vesper
+  - spec
+---
+
 # 11 · Workflows — run in progress
 
 Figma frame: [11 · Workflows — run in progress](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=79-3446) (`79:3446`)

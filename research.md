@@ -1,3 +1,10 @@
+---
+title: "Terminal emulator architecture — research report"
+tags:
+  - vesper
+  - research
+---
+
 # Terminal emulator architecture — research report
 
 Research for Vesper: a terminal with a Kotlin/Native core and a native UI per platform. The core computes, the platform renders. The research was written when the hosts were Swift and C# behind a C ABI; since T902 both hosts are Kotlin/Native (AppKit on macOS, Win32 on Windows) and call the core directly (§8).
@@ -10,15 +17,15 @@ Each terminal was read from a shallow clone at the commit below. The detail file
 
 | Project | Repository | Commit | Release | Licence | Detail file |
 | --- | --- | --- | --- | --- | --- |
-| Warp ("Wrapp" in the brief) | https://github.com/warpdotdev/warp | `38b2c55e4ed2` | — | AGPL-3.0-only; `warpui`, `warpui_core` MIT | [warp.md](docs/research/warp.md) |
-| kitty | https://github.com/kovidgoyal/kitty | `852fef34534b` | 0.49.2 | GPL-3 | [kitty.md](docs/research/kitty.md) |
-| WezTerm | https://github.com/wezterm/wezterm | `cab2516` | no stable release since 2024-02-03 | MIT | [wezterm-alacritty.md](docs/research/wezterm-alacritty.md) |
+| Warp ("Wrapp" in the brief) | https://github.com/warpdotdev/warp | `38b2c55e4ed2` | — | AGPL-3.0-only; `warpui`, `warpui_core` MIT | [[warp]] |
+| kitty | https://github.com/kovidgoyal/kitty | `852fef34534b` | 0.49.2 | GPL-3 | [[kitty]] |
+| WezTerm | https://github.com/wezterm/wezterm | `cab2516` | no stable release since 2024-02-03 | MIT | [[wezterm-alacritty]] |
 | Alacritty | https://github.com/alacritty/alacritty | `d692748` | 0.17.0 | Apache-2.0 | same |
 | vte | https://github.com/alacritty/vte | `abeae76` | 0.15 | MIT OR Apache-2.0 | same |
-| foot | https://codeberg.org/dnkl/foot | `cb27717` | 1.28.0 | MIT | [foot-contour.md](docs/research/foot-contour.md) |
+| foot | https://codeberg.org/dnkl/foot | `cb27717` | 1.28.0 | MIT | [[foot-contour]] |
 | Contour | https://github.com/contour-terminal/contour | `d8ce17b` | 0.7.0 | Apache-2.0 | same |
 | libunicode | https://github.com/contour-terminal/libunicode | `0cf7a3b` | 0.9.3 | Apache-2.0 | same |
-| Ghostty | https://github.com/ghostty-org/ghostty | `f523504ea5c9` | — | MIT | [ffi-native-ui.md](docs/research/ffi-native-ui.md) |
+| Ghostty | https://github.com/ghostty-org/ghostty | `f523504ea5c9` | — | MIT | [[ffi-native-ui]] |
 | Windows Terminal | https://github.com/microsoft/terminal | `2b5336c1fca1` | — | MIT | same |
 
 The brief names "Wrapp". No terminal of that name exists on GitHub; the creator confirmed it means Warp.

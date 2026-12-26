@@ -16,3 +16,7 @@ gradle/verification-metadata.dryrun.xml
 
 # rtok cache and worktrees
 .rtok/
+
+# Obsidian: the vault settings in .obsidian/app.json are tracked, the per-user state is not
+.obsidian/workspace*.json
+.obsidian/cache

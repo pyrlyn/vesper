@@ -1,3 +1,10 @@
+---
+title: "28 · Quit — running processes"
+tags:
+  - vesper
+  - spec
+---
+
 # 28 · Quit — running processes
 
 Figma frame: [28 · Quit — running processes](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=90-7910) (`90:7910`)

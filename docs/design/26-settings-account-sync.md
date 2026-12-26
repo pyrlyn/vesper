@@ -1,3 +1,10 @@
+---
+title: "26 · Settings — Account & sync"
+tags:
+  - vesper
+  - spec
+---
+
 # 26 · Settings — Account & sync
 
 Figma frame: [26 · Settings — Account & sync](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=89-7439) (`89:7439`)

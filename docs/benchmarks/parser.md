@@ -1,3 +1,10 @@
+---
+title: "Parser throughput"
+tags:
+  - vesper
+  - reference
+---
+
 # Parser throughput
 
 T4 measures the Kotlin/Native `vesper-parser` against `vte` 0.15.0, the parser Alacritty uses. Both parse the same three inputs on the same machine:

@@ -1,17 +1,24 @@
+---
+title: "32 · Glass — Linux frosted blur"
+tags:
+  - vesper
+  - spec
+---
+
 # 32 · Glass — Linux frosted blur
 
 Figma frame: [32 · Glass — Linux frosted blur](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=108-9160) (`108:9160`)
 
-The main window of [03-main-linux.md](03-main-linux.md) with a frosted blur behind it (KDE and GNOME).
+The main window of [[03-main-linux]] with a frosted blur behind it (KDE and GNOME).
 
 ## Components
 
-- The components of [03-main-linux.md](03-main-linux.md).
+- The components of [[03-main-linux]].
 - A blurred translucent window background.
 
 ## States
 
-- The states of [03-main-linux.md](03-main-linux.md).
+- The states of [[03-main-linux]].
 
 ## Errors and offline
 

@@ -1,3 +1,10 @@
+---
+title: "12 · Settings — Appearance"
+tags:
+  - vesper
+  - spec
+---
+
 # 12 · Settings — Appearance
 
 Figma frame: [12 · Settings — Appearance](https://www.figma.com/design/tCFCAuDJvskm2XTh0cOLcX/Modern-terminal?node-id=80-3436) (`80:3436`)
