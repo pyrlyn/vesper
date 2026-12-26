@@ -20,3 +20,4 @@ gradle/verification-metadata.dryrun.xml
 # Obsidian: the vault settings in .obsidian/app.json are tracked, the per-user state is not
 .obsidian/workspace*.json
 .obsidian/cache
+ci/cue/.deps/
