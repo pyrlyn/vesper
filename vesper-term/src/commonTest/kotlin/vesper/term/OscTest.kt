@@ -186,7 +186,7 @@ class OscTest {
     fun osc52DropsPayloadsThatDecodePastMaxClipboardBytes() {
         val term = Terminal(80, 24, 0)
         val over = ByteArray(MAX_CLIPBOARD_BYTES + 2) { 'a'.code.toByte() }
-        val encoded = kotlin.io.encoding.Base64.Default.encode(over)
+        val encoded = Base64.encode(over)
         term.feed("\u001B]52;c;$encoded\u001B\\")
         assertEquals(emptyList(), term.events())
     }
