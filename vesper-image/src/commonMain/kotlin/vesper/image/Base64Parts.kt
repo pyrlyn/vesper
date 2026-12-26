@@ -16,11 +16,14 @@ internal fun decodeBase64(
     maxBytes: Int,
 ): ByteArray {
     if (to - from > maxEncoded(maxBytes)) throw ImageError.TooLarge((to - from).toLong() / 4 * 3, maxBytes.toLong())
-    return try {
-        BASE64.decode(bytes, from, to)
-    } catch (e: IllegalArgumentException) {
-        throw ImageError.Malformed("bad base64: ${e.message}")
-    }
+    val decoded =
+        try {
+            BASE64.decode(bytes, from, to)
+        } catch (e: IllegalArgumentException) {
+            throw ImageError.Malformed("bad base64: ${e.message}")
+        }
+    if (decoded.size > maxBytes) throw ImageError.TooLarge(decoded.size.toLong(), maxBytes.toLong())
+    return decoded
 }
 
 /**

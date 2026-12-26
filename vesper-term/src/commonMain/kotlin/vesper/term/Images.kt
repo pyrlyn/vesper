@@ -316,15 +316,38 @@ private fun State.inlineCells(
     val h = pixels.height.toLong()
     val wantW = requested(image.width, cellWidth, cols)
     val wantH = requested(image.height, cellHeight, rows)
-    // Sides are at least 1 and the wanted sizes below 2^44, so no product leaves a Long.
+    // Scale in Double so huge requested percentages or cell counts cannot overflow Long.
     val (pw, ph) =
         when {
-            wantW != null && wantH != null && !image.preserveAspectRatio -> wantW to wantH
-            wantW != null && (wantH == null || wantW * h <= wantH * w) -> wantW to wantW * h / w
-            wantH != null -> wantH * w / h to wantH
-            else -> w to h
+            wantW != null && wantH != null && !image.preserveAspectRatio -> {
+                wantW to wantH
+            }
+
+            wantW != null && (wantH == null || wantW.toDouble() * h <= wantH.toDouble() * w) -> {
+                wantW to scaledPixels(wantW, h, w, cellHeight)
+            }
+
+            wantH != null -> {
+                scaledPixels(wantH, w, h, cellWidth) to wantH
+            }
+
+            else -> {
+                w to h
+            }
         }
     return cellsFor(pw, cellWidth) to cellsFor(ph, cellHeight)
+}
+
+/** Scales [want] by [num] / [den] in pixels, capped past [MAX_IMAGE_CELLS] cells to avoid Long overflow. */
+private fun scaledPixels(
+    want: Long,
+    num: Long,
+    den: Long,
+    cell: Int,
+): Long {
+    val cap = MAX_IMAGE_CELLS.toLong() * cell
+    val scaled = want.toDouble() * num / den
+    return if (scaled >= cap.toDouble()) cap else scaled.toLong()
 }
 
 /** Where a screen's placements sit before a resize: each one's id, how far its top is above the ring, and its cell as a point the reflow moves. */

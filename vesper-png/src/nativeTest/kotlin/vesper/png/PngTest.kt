@@ -259,7 +259,8 @@ class PngTest {
 
         // A header alone claims 2^31-1 squared pixels: read without allocating, refused whatever the cap.
         val huge = pngFile(ihdr(Int.MAX_VALUE, Int.MAX_VALUE, 16, COLOR_RGBA), emptyList())
-        assertEquals(Int.MAX_VALUE.toLong() * Int.MAX_VALUE * RGBA, Png.header(huge).rgbaBytes)
+        // Their RGBA size does not fit in a Long, so it saturates instead of wrapping to a negative number.
+        assertEquals(Long.MAX_VALUE, Png.header(huge).rgbaBytes)
         assertFailsWith<PngTooLargeException> { Png.decode(huge, Long.MAX_VALUE) }
         assertFailsWith<PngTooLargeException> { Png.decode(pngFile(ihdr(1 shl 30, 1, 16, COLOR_RGBA), emptyList()), Long.MAX_VALUE) }
     }
@@ -306,5 +307,15 @@ class PngTest {
             listOf(listOf(1, 2, 3, 255)),
             pixels(build(1, 1, 8, COLOR_RGB, listOf(1, 2, 3), extra = listOf("PLTE" to ByteArray(3)))),
         )
+    }
+
+    @Test
+    fun dimensionsWhoseRgbaSizeOverflowsLongAreRefusedBeforeAllocating() {
+        for ((w, h) in listOf(0x6000_0001 to 0x6000_0001, 0x6000_0001 to 0x7FFF_FFFF)) {
+            val png = pngFile(ihdr(w, h, bitDepth = 1, colorType = COLOR_GREY), listOf("IDAT" to ByteArray(0)))
+            val error = assertFailsWith<PngTooLargeException> { Png.decode(png, maxBytes = 1024) }
+            assertTrue(error.needed > 1024)
+            assertTrue(Png.header(png).rgbaBytes > 1024)
+        }
     }
 }
