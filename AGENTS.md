@@ -71,3 +71,14 @@ mise x -- hk install --mise            # install the pre-push hook once per clon
 VESPER_FUZZ_SECONDS=30 ./gradlew :vesper-image:macosArm64Test  # run each fuzz corpus for 30 s from a fresh seed
 VESPER_FUZZ_SEED=<seed> VESPER_FUZZ_SECONDS=600 ./gradlew :vesper-image:macosArm64Test  # rerun the seed a failure printed
 ```
+
+## CI workflows
+
+`.github/workflows/*.yml` are generated from the CUE package in `ci/cue`, which takes the shared
+rules from [pyrlyn/ci](https://github.com/pyrlyn/ci). Edit the CUE, never the YAML:
+
+```bash
+bash ci/cue/gen.sh         # write the workflows
+bash ci/cue/gen.sh check   # fail when they differ
+bash ci/cue/gen.sh update  # take the newest pyrlyn/ci, then write them
+```
