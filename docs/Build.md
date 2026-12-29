@@ -20,7 +20,7 @@ reason for each, is in [toolchain.md](../toolchain.md).
 | Kotlin (Multiplatform, Kotlin/Native) | 2.4.21 | `gradle/libs.versions.toml` |
 | ktlint | 1.8.0, run by ktlint-gradle 14.2.0 | `gradle/libs.versions.toml` |
 | Zig | 0.17.1, for Windows headers only | `mise.toml` |
-| arbitre | 2.0.2 | `mise.toml` |
+| arbitre | 3.2.0 | `mise.toml` |
 | hk | 2.5.0 | `mise.toml` |
 | shellcheck | 0.11.0 | `mise.toml` |
 | mise | at least 2026.11.14 | `mise.toml` |

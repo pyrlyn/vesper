@@ -9,7 +9,7 @@
 | Kotlin/Native | the Kotlin Gradle plugin (`gradle/libs.versions.toml`); Gradle downloads the compiler into `~/.konan` | Compiles the core for `macosArm64`, `linuxX64` and `mingwX64`; a macOS host cross-links all three, tests run only on the host's own target | https://github.com/JetBrains/kotlin |
 | ktlint | the ktlint Gradle plugin runs the version pinned in `gradle/libs.versions.toml` | Formatting and lint of every Kotlin source and build script, part of `check` | https://github.com/pinterest/ktlint |
 | mise | brew, then `mise install` | Pins the JDK and lint tools for local work and CI | https://github.com/jdx/mise |
-| arbitre | mise (`mise.toml` pins `github:jdx/arbitre` 2.0.2) | Lint the workflows (the `arbitre` CI job, the pre-push hook and `mise x -- arbitre`) | https://github.com/jdx/arbitre |
+| arbitre | mise (`mise.toml` pins `github:jdx/arbitre` 3.2.0) | Lint the workflows (the `jactionlint` CI job, the pre-push hook and `mise x -- arbitre`) | https://github.com/jdx/arbitre |
 | hk | mise (`mise.toml` pins 2.5.0) | Runs arbitre as a pre-push hook (`hk.pkl`) | https://github.com/jdx/hk |
 | shellcheck | mise (`mise.toml` pins 0.11.0; CI uses the runner image's copy) | Checks `run:` scripts inside arbitre | https://github.com/koalaman/shellcheck |
 | kitty, Alacritty, foot, cage, Xvfb, Mesa | apt in the `ubuntu:26.04` container of `vesper-bench/terminals.sh` (CI, Linux job) | Reference terminals the T3 baseline times, and the X11 and Wayland displays and software OpenGL they draw on | https://github.com/kovidgoyal/kitty, https://github.com/alacritty/alacritty, https://codeberg.org/dnkl/foot, https://github.com/cage-kiosk/cage, https://gitlab.freedesktop.org/xorg/xserver, https://gitlab.freedesktop.org/mesa/mesa |

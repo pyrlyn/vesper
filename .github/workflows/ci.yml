@@ -239,7 +239,7 @@ jobs:
     with:
       needs: ${{ toJSON(needs) }}
       required: |
-        arbitre=arbitre
+        jactionlint=jactionlint
         ubuntu-24.04 (linuxX64)=linux
         fuzz and Unicode (linuxX64)=fuzz-unicode
         macos-14 (macosArm64)=desktop
