@@ -192,7 +192,7 @@ pull request is opened, reopened or marked ready for review. Drafts and later pu
 To run it for the last commit, someone with write access comments `/ci` or `run ci` on the pull
 request (`ci-command.yml`). It runs in this order, and a failed job stops the rest:
 
-1. the `jactionlint` job, the same check as the `hk.pkl` pre-push hook, and the `ktlint` job;
+1. the `arbitre` job, the same check as the `hk.pkl` pre-push hook, and the `ktlint` job;
 2. the Linux tests: `ubuntu-24.04 (linuxX64)`, running `./gradlew check`, and
    `fuzz and Unicode (linuxX64)`, for the checks kept out of `check` (T25);
 3. `macos-14 (macosArm64)` and `windows-2025 (mingwX64)`, running `./gradlew check`.
@@ -214,7 +214,7 @@ The `main` ruleset requires these checks from GitHub Actions (T29):
 - `macos-14 (macosArm64)`
 - `ubuntu-24.04 (linuxX64)`
 - `windows-2025 (mingwX64)`
-- `jactionlint`
+- `arbitre`
 - `fuzz and Unicode (linuxX64)`
 
 The names are the job names in `ci.yml`. Renaming a job or a matrix entry needs the ruleset changed

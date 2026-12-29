@@ -6,7 +6,7 @@ import (
 )
 
 // Gradle build of the Kotlin/Native core (PLAN.md, section 6) plus the workflow lint. The main
-// ruleset requires the three `<os> (<target>)` jobs, `jactionlint` and `fuzz and Unicode (linuxX64)`
+// ruleset requires the three `<os> (<target>)` jobs, `arbitre` and `fuzz and Unicode (linuxX64)`
 // by name (T29), so renaming a job or a matrix entry needs the ruleset changed with it.
 //
 // Order: the linters, then the Linux tests, then macOS and Windows. A failed job stops the rest.
@@ -47,10 +47,10 @@ workflows: ci: {
 				uses: pins.miseV4.ref
 				with: {
 					version:      "2026.11.14"
-					install_args: "github:jdx/jactionlint@2.0.2"
+					install_args: "github:jdx/arbitre@3.2.0"
 				}
 			}, {
-				run: "jactionlint --color"
+				run: "arbitre --color"
 			}, {
 				if:   "failure()"
 				uses: pipeline.#Uses.stopRun
@@ -279,7 +279,7 @@ workflows: ci: {
 		}
 		"manual-result": pipeline.#ManualResult & {
 			needs: ["workflows", "jactionlint", "ktlint", "linux", "fuzz-unicode", "desktop"]
-			with: required: "jactionlint=jactionlint\nubuntu-24.04 (linuxX64)=linux\nfuzz and Unicode (linuxX64)=fuzz-unicode\nmacos-14 (macosArm64)=desktop\nwindows-2025 (mingwX64)=desktop\n"
+			with: required: "arbitre=arbitre\nubuntu-24.04 (linuxX64)=linux\nfuzz and Unicode (linuxX64)=fuzz-unicode\nmacos-14 (macosArm64)=desktop\nwindows-2025 (mingwX64)=desktop\n"
 		}
 	}
 }

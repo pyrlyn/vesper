@@ -53,13 +53,13 @@ Settled by the creator; reasons are in `research.md` §8.
 
 ## Commands
 
-jactionlint and hk are pinned in `mise.toml`. `.github/jactionlint.yaml` applies the default profile and the
-baseline `.github/jactionlint-baseline.json`. `hk.pkl` runs jactionlint as a pre-push hook:
+arbitre and hk are pinned in `mise.toml`. `.github/arbitre.yaml` applies the default profile and the
+baseline `.github/arbitre-baseline.json`. `hk.pkl` runs arbitre as a pre-push hook:
 
 ```bash
 mise install                           # JDK 21 and the lint tools
-mise x -- jactionlint                  # lint workflows, composite actions, dependabot.yml
-mise x -- jactionlint --baseline-write # refresh the baseline after fixing findings
+mise x -- arbitre                  # lint workflows, composite actions, dependabot.yml
+mise x -- arbitre --baseline-write # refresh the baseline after fixing findings
 mise x -- hk install --mise            # install the pre-push hook once per clone
 ./gradlew check                        # merge gate: ktlint and the native tests of the host's targets
 ./gradlew :vesper-bench:runReleaseExecutableMacosArm64  # rewrite docs/benchmarks/baseline.md
