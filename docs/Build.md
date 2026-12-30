@@ -20,7 +20,7 @@ reason for each, is in [toolchain.md](../toolchain.md).
 | Kotlin (Multiplatform, Kotlin/Native) | 2.4.21 | `gradle/libs.versions.toml` |
 | ktlint | 1.8.0, run by ktlint-gradle 14.2.0 | `gradle/libs.versions.toml` |
 | Zig | 0.17.1, for Windows headers only | `mise.toml` |
-| jactionlint | 2.0.2 | `mise.toml` |
+| arbitre | 3.2.0 | `mise.toml` |
 | hk | 2.5.0 | `mise.toml` |
 | shellcheck | 0.11.0 | `mise.toml` |
 | mise | at least 2026.11.14 | `mise.toml` |
@@ -76,12 +76,12 @@ with `VESPER_WRITE_SCHEMA=1` rewrites `docs/config.schema.json` from the config 
 ## Workflow lint
 
 ```bash
-mise x -- jactionlint                    # lint workflows, composite actions, dependabot.yml
-mise x -- jactionlint --baseline-write   # refresh the baseline after fixing findings
+mise x -- arbitre                    # lint workflows, composite actions, dependabot.yml
+mise x -- arbitre --baseline-write   # refresh the baseline after fixing findings
 ```
 
-`.github/jactionlint.yaml` applies the default profile and the baseline
-`.github/jactionlint-baseline.json`. `hk.pkl` runs jactionlint as a pre-push hook.
+`.github/arbitre.yaml` applies the default profile and the baseline
+`.github/arbitre-baseline.json`. `hk.pkl` runs arbitre as a pre-push hook.
 
 ## Benchmarks
 
@@ -127,7 +127,7 @@ first, then the Linux jobs, then macOS and Windows. A failed job stops the rest.
 
 | Job | Runs |
 | --- | --- |
-| `jactionlint` | `jactionlint --color` |
+| `arbitre` | `arbitre --color` |
 | `ktlint` | `./gradlew ktlintCheck` |
 | `macos-14 (macosArm64)`, `ubuntu-24.04 (linuxX64)`, `windows-2025 (mingwX64)` | `./gradlew check --console=plain`. The Windows job also builds `vesper-bench` and writes the baseline and terminal tables to the job summary; the Linux job times the reference terminals in a container (allowed to fail) |
 | `fuzz and Unicode (linuxX64)` | `:vesper-unicode:checkUcd`, then the fuzz corpora of `vesper-parser`, `vesper-harness` and `vesper-image` with `VESPER_FUZZ_SECONDS=30` |

@@ -6,8 +6,8 @@ min_version = "2026.11.14"
 
 [tools]
 java = "temurin-21" # runs Gradle and the Kotlin/Native compiler
-# Workflow lint (hk.pkl); CI lints through the jactionlint job in ci.yml.
-"github:jdx/jactionlint" = "2.0.2" # the pre-push hook and local `mise x -- jactionlint`
-hk = "2.5.0" # runs jactionlint as a pre-push hook (hk.pkl); `mise x -- hk install --mise`
-shellcheck = "0.11.0" # used by jactionlint for run: scripts; CI uses the runner image's copy
+# Workflow lint (hk.pkl); CI lints through the arbitre job in ci.yml.
+"github:jdx/arbitre" = "3.2.0" # the pre-push hook and local `mise x -- arbitre`
+hk = "2.5.0" # runs arbitre as a pre-push hook (hk.pkl); `mise x -- hk install --mise`
+shellcheck = "0.11.0" # used by arbitre for run: scripts; CI uses the runner image's copy
 zig = "0.17.1" # DirectWrite headers for vesper-windows' cinterop (research.md section 6.2)

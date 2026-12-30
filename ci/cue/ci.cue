@@ -47,10 +47,10 @@ workflows: ci: {
 				uses: pins.miseV4.ref
 				with: {
 					version:      "2026.11.14"
-					install_args: "github:jdx/jactionlint@2.0.2"
+					install_args: "github:jdx/arbitre@3.2.0"
 				}
 			}, {
-				run: "jactionlint --color"
+				run: "arbitre --color"
 			}, {
 				if:   "failure()"
 				uses: pipeline.#Uses.stopRun
