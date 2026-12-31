@@ -19,6 +19,7 @@ notes live in `docs/`.
 - [[Architecture]]: the modules, how bytes become pixels, and the rules between core and host.
 - [[Build|Build and test]]: toolchain, the merge gate, benchmarks, CI.
 - [[Usage]]: running the apps, key bindings, the config file, driving the core from code.
+- [[remaining-work]]: what is left to do, by priority.
 
 ## Modules
 
