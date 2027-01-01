@@ -27,17 +27,13 @@ is to build it (see [[Build]] and [[Usage]]).
 | macOS host | Runs the user's shell in windows, native tabs and split panes; Metal renderer with a CoreText fallback, input methods, VoiceOver text, selection, copy, find bar, prompt jumps, settings window | [[vesper-macos]] |
 | Windows host | Runs the user's shell through ConPTY in windows, tabs and split panes; Direct3D 11 renderer with a DirectWrite atlas, TSF input, UI Automation text, settings dialog | [[vesper-windows]] |
 | Linux host | Not built. `linuxX64` is a build and test target for the core only; a GTK host is an unapproved entry in [ideas.md](../ideas.md) | [PLAN.md](../PLAN.md) section 2 |
-| OSC 8 hyperlinks in the hosts | Task T31 is marked in progress | [plan/T31/task.md](../plan/T31/task.md) |
+| OSC 8 hyperlinks in the hosts | Ctrl+click (Cmd+click on macOS) opens a link, and the link under the pointer is underlined while the modifier is held | [plan/T31/done.md](../plan/T31/done.md) |
 | Desktop notifications from OSC 9 and OSC 777 | Planned (task T32): the core reports the event, the hosts do not show it yet | [plan/T32/task.md](../plan/T32/task.md) |
 
 The UI described in `docs/design/` (sidebar, command blocks, SSH and database sessions, agent,
 workflows, monitor) is the design target taken from the Figma file. The hosts today are a terminal
 window with tabs, panes, find and settings; the design notes are specifications, not a description
 of what is built. They are listed in [[Home#Design]].
-
-> [!note]
-> `PLAN.md` keeps unchecked boxes for several tasks (T3, T17, T18, T20, T21, T33, T902) that have
-> a `done.md` under `plan/`. Trust the `plan/<id>/done.md` files and the code for what is finished.
 
 ## History
 
