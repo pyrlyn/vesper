@@ -1,8 +1,9 @@
 # Vesper: Kotlin/Native plan
 
-The core is built (phases 0 to 5 below). The hosts are next: since T902 both are Kotlin/Native
-and call the core directly, so the Swift, C# and Compose apps and the C ABI are gone. Tasks are
-in [`plan/`](plan/README.md); phases below map onto them.
+The core and both hosts are built. The macOS and Windows apps are Kotlin/Native and call the core
+directly; both have tabs, split panes, settings, input methods and accessibility. Of the phases below
+only desktop notifications (T32) are open, and there is no release yet. Tasks are in
+[`plan/`](plan/README.md); phases below map onto them.
 
 ## Contents
 
@@ -75,9 +76,9 @@ Build: Gradle with the Kotlin Multiplatform plugin; every module is Kotlin/Nativ
 
 cinterop: POSIX PTY (`posix_openpt`, `fork`/`exec`, `winsize`) on Unix; ConPTY on Windows.
 The macOS host uses the AppKit, Metal, QuartzCore and CoreText platform libraries that ship
-with Kotlin/Native. The Windows host binds Win32, Direct3D 11, DXGI, TSF and UIA through their C
-interfaces; DirectWrite has none, so T17 picks a shim (Zig first). PNG is decoded in Kotlin over
-zlib (`platform.zlib`, shipped with Kotlin/Native; T34).
+with Kotlin/Native. The Windows host binds Win32, Direct3D 11, DXGI, DirectWrite, TSF and UIA
+through their C interfaces, with no native code of its own. PNG is decoded in Kotlin over zlib
+(`platform.zlib`, shipped with Kotlin/Native; T34).
 
 Rules between core and host (research.md §7):
 
@@ -93,11 +94,11 @@ Rules between core and host (research.md §7):
 
 - [x] **T1.** Reaffirm `research.md` §8; record that the VT core is Kotlin/Native.
 - [x] **T2.** Gradle KMP workspace, pinned JDK 21, ktlint, `./gradlew check`, CI skeleton.
-- [ ] **T902.** Remove the Swift, C# and Compose apps and the C ABI; rename the project to Vesper everywhere.
+- [x] **T902.** Remove the Swift, C# and Compose apps and the C ABI; rename the project to Vesper everywhere.
 
 ### Phase 1: harness
 
-- [ ] **T3.** Conformance and benchmark harness (recorded streams, golden frames, fuzz corpus, throughput vs reference terminals).
+- [x] **T3.** Conformance and benchmark harness (recorded streams, golden frames, fuzz corpus, throughput vs reference terminals).
 
 ### Phase 2: VT core
 
@@ -147,19 +148,19 @@ Rules between core and host (research.md §7):
 
 ### Phase 7: Windows host
 
-- [ ] **T17.** Win32 app, Direct3D renderer and DirectWrite atlas.
-- [ ] **T18.** TSF input method and UIA accessibility.
+- [x] **T17.** Win32 app, Direct3D renderer and DirectWrite atlas.
+- [x] **T18.** TSF input method and UIA accessibility.
 
 ### Phase 8: chrome
 
-- [ ] **T20.** Configuration, fonts and themes (and the settings view on both hosts).
-- [ ] **T21.** Tabs, splits and windows.
+- [x] **T20.** Configuration, fonts and themes (and the settings view on both hosts).
+- [x] **T21.** Tabs, splits and windows.
 
 ### Phase 9: platform features
 
-- [ ] **T31.** OSC 8 hyperlinks on both platforms, with the open rule in the core.
+- [x] **T31.** OSC 8 hyperlinks on both platforms, with the open rule in the core.
 - [ ] **T32.** Desktop notifications from OSC 9 and OSC 777.
-- [ ] **T33.** Jump between shell prompts with OSC 133 marks.
+- [x] **T33.** Jump between shell prompts with OSC 133 marks.
 
 ### Phase 10: CI and hardening
 
@@ -245,7 +246,6 @@ serve as reference designs for the Kotlin/Native hosts. Kept: `research.md` and
 
 ## 8. Risks and open questions
 
-- DirectWrite has no C interface, so the Windows host needs a shim for it (T17's first step).
 - Kotlin/Native over AppKit and Metal: T15 measured the render path (about 0.3 ms per frame on an
   M3 Max, most of it the GPU round trip; `docs/benchmarks/macos-renderer.md`). Key-to-screen
   latency still needs a run with the screen unlocked.
