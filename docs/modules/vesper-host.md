@@ -30,6 +30,7 @@ All under [`vesper-host/src/commonMain/kotlin/vesper/host`](../../vesper-host/sr
 | `SettingField.kt` | The fields both settings windows edit and how a field is committed to the file |
 | `FindState.kt`, `SelectionGesture.kt`, `LinkGesture.kt` | The pure halves of find, mouse selection and the link gesture |
 | `LinkTarget.kt` | Which OSC 8 targets may open at all: a web page, a mail address or a local path; a file other than a directory is only revealed |
+| `Notifications.kt` | Which of a program's OSC 9 and OSC 777 notifications to show and with what text, limited per pane. No host uses it yet (task T32) |
 | `HostEvents.kt`, `Launch.kt` | What a window takes from terminal events; the variables the shell gets on top of the app's environment |
 
 ## Depends on
